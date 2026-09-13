@@ -5,7 +5,7 @@ r_version = "4.6"
 
 [[packages]]
 name = "Formula"
-version = "1.2-5"
+version = "1.2-6"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = []
@@ -148,7 +148,7 @@ dependencies = [
 
 [[packages]]
 name = "bbotk"
-version = "1.12.0"
+version = "1.13.0"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = [
@@ -158,7 +158,7 @@ dependencies = [
     "data.table",
     "lgr",
     { name = "mlr3misc", requirement = "(>= 0.21.0)" },
-    "moocore",
+    { name = "moocore", requirement = "(>= 0.3.2)" },
     "R6",
 ]
 
@@ -180,7 +180,7 @@ dependencies = []
 
 [[packages]]
 name = "bit64"
-version = "4.8.2"
+version = "4.8.6"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = [
@@ -196,7 +196,7 @@ dependencies = []
 
 [[packages]]
 name = "bslib"
-version = "0.11.0"
+version = "0.12.0"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = [
@@ -289,7 +289,7 @@ dependencies = []
 
 [[packages]]
 name = "data.table"
-version = "1.18.4"
+version = "1.18.6.1"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = []
@@ -635,7 +635,7 @@ dependencies = [
 
 [[packages]]
 name = "knitr"
-version = "1.51"
+version = "1.52"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = [
@@ -746,14 +746,14 @@ dependencies = [
 
 [[packages]]
 name = "mlbench"
-version = "2.1-9"
+version = "2.1-11"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = []
 
 [[packages]]
 name = "mlr3"
-version = "1.7.1"
+version = "1.8.0"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = [
@@ -767,7 +767,7 @@ dependencies = [
     { name = "future.apply", requirement = "(>= 1.5.0)" },
     { name = "lgr", requirement = "(>= 0.3.4)" },
     { name = "mirai", requirement = "(>= 2.4.1)" },
-    "mlbench",
+    { name = "mlbench", requirement = "(>= 2.1-11)" },
     { name = "mlr3measures", requirement = "(>= 1.2.0)" },
     { name = "mlr3misc", requirement = "(>= 0.21.0)" },
     "parallelly",
@@ -785,11 +785,11 @@ dependencies = []
 
 [[packages]]
 name = "mlr3fselect"
-version = "1.6.0"
+version = "1.7.0"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = [
-    { name = "mlr3", requirement = "(>= 1.0.1)" },
+    { name = "mlr3", requirement = "(>= 1.8.0)" },
     { name = "bbotk", requirement = "(>= 1.9.0)" },
     { name = "checkmate", requirement = "(>= 2.0.0)" },
     "cli",
@@ -803,11 +803,11 @@ dependencies = [
 
 [[packages]]
 name = "mlr3learners"
-version = "0.15.0"
+version = "0.16.0"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = [
-    { name = "mlr3", requirement = "(>= 1.2.0)" },
+    { name = "mlr3", requirement = "(>= 1.8.0)" },
     "checkmate",
     "data.table",
     { name = "mlr3misc", requirement = "(>= 0.9.4)" },
@@ -828,7 +828,7 @@ dependencies = [
 
 [[packages]]
 name = "mlr3misc"
-version = "0.22.0"
+version = "0.23.0"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = [
@@ -842,7 +842,7 @@ dependencies = [
 
 [[packages]]
 name = "mlr3pipelines"
-version = "0.11.0"
+version = "0.12.0"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = [
@@ -897,7 +897,7 @@ dependencies = []
 
 [[packages]]
 name = "nanonext"
-version = "1.10.1"
+version = "1.10.2"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = []
@@ -945,7 +945,7 @@ dependencies = []
 
 [[packages]]
 name = "partykit"
-version = "1.2-29"
+version = "1.3-0"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = [
@@ -955,6 +955,7 @@ dependencies = [
     { name = "Formula", requirement = "(>= 1.2-1)" },
     { name = "inum", requirement = "(>= 1.0-0)" },
     { name = "rpart", requirement = "(>= 4.1-11)" },
+    "strucchange",
 ]
 
 [[packages]]
@@ -1098,7 +1099,7 @@ dependencies = [
 
 [[packages]]
 name = "reticulate"
-version = "1.46.0"
+version = "1.47.0"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = [
@@ -1122,7 +1123,7 @@ dependencies = []
 
 [[packages]]
 name = "rmarkdown"
-version = "2.31"
+version = "2.32"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = [
@@ -1132,7 +1133,7 @@ dependencies = [
     { name = "htmltools", requirement = "(>= 0.5.1)" },
     "jquerylib",
     "jsonlite",
-    { name = "knitr", requirement = "(>= 1.43)" },
+    { name = "knitr", requirement = "(>= 1.50)" },
     { name = "tinytex", requirement = "(>= 0.31)" },
     { name = "xfun", requirement = "(>= 0.36)" },
     { name = "yaml", requirement = "(>= 2.1.19)" },
@@ -1161,7 +1162,7 @@ dependencies = []
 
 [[packages]]
 name = "safetensors"
-version = "0.2.1"
+version = "0.3.0"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = [
@@ -1169,6 +1170,15 @@ dependencies = [
     "jsonlite",
     "R6",
     "rlang",
+]
+
+[[packages]]
+name = "sandwich"
+version = "3.1-3"
+source = { repository = "https://cloud.r-project.org/" }
+force_source = false
+dependencies = [
+    "zoo",
 ]
 
 [[packages]]
@@ -1259,7 +1269,7 @@ dependencies = [
 
 [[packages]]
 name = "stringi"
-version = "1.8.7"
+version = "1.8.9"
 source = { repository = "https://cloud.r-project.org/" }
 force_source = false
 dependencies = []
@@ -1277,6 +1287,16 @@ dependencies = [
     { name = "rlang", requirement = "(>= 1.0.0)" },
     { name = "stringi", requirement = "(>= 1.5.3)" },
     { name = "vctrs", requirement = "(>= 0.4.0)" },
+]
+
+[[packages]]
+name = "strucchange"
+version = "1.6-0"
+source = { repository = "https://cloud.r-project.org/" }
+force_source = false
+dependencies = [
+    "zoo",
+    "sandwich",
 ]
 
 [[packages]]
@@ -1500,8 +1520,8 @@ dependencies = [
 
 [[packages]]
 name = "xplainfi"
-version = "1.1.0.9000"
-source = { git = "https://github.com/mlr-org/xplainfi", sha = "833730be4ae898ab097b602c5cf0a481217456fa", branch = "main" }
+version = "1.2.0.9000"
+source = { git = "https://github.com/mlr-org/xplainfi", sha = "33b5929c77cd96dc6fe84155b608b78999e76a20", branch = "main" }
 force_source = true
 dependencies = [
     "checkmate",
@@ -1545,4 +1565,13 @@ dependencies = [
     { name = "tidyselect", requirement = "(>= 1.2.0)" },
     { name = "vctrs", requirement = "(>= 0.5.0)" },
     "withr",
+]
+
+[[packages]]
+name = "zoo"
+version = "1.9-0"
+source = { repository = "https://cloud.r-project.org/" }
+force_source = false
+dependencies = [
+    { name = "lattice", requirement = "(>= 0.20-27)" },
 ]
