@@ -258,18 +258,6 @@ addExperiments(
 # No sampler incompatibilities to handle anymore since all tasks have numeric features
 # (bike_sharing now converts factors to numeric with convert_to_numeric = TRUE)
 
-# Featureless learner is only used for xplainfi runtime benchmarking
-featureless_non_xplainfi_jobs <- unwrap(getJobTable())[
-	learner_type == "featureless" & algo_provider(algorithm) == "xplainfi",
-]
-
-if (nrow(featureless_non_xplainfi_jobs) > 0) {
-	cli::cli_alert_warning(
-		"Removing {nrow(featureless_non_xplainfi_jobs)} job(s) for other methods with featureless learner"
-	)
-	removeExperiments(featureless_non_xplainfi_jobs)
-}
-
 # ============================================================================
 # Optional: Tag specific job combinations for analysis
 # ============================================================================

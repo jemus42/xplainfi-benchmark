@@ -60,7 +60,7 @@ instantiate_resampling <- function(resampling, task, replication = 1) {
 
 # Helper function to create learner
 create_learner <- function(
-	learner_type = c("rf", "linear", "featureless", "mlp", "boosting"),
+	learner_type = c("rf", "linear", "mlp", "boosting"),
 	n_trees = 500,
 	n_units = 20,
 	task_type = c("regr", "classif"),
@@ -74,9 +74,6 @@ create_learner <- function(
 
 	base_learner <- switch(
 		learner_type,
-		"featureless" = {
-			lrn(paste(task_type, "featureless", sep = "."))
-		},
 		"rf" = {
 			lrn(paste(task_type, "ranger", sep = "."), num.trees = n_trees, num.threads = n_threads())
 		},

@@ -196,18 +196,6 @@ addExperiments(
 # Remove incompatible sampler-task combinations
 # ============================================================================
 
-# Featureless learner is only used for xplainfi runtime benchmarking
-featureless_non_xplainfi_jobs <- unwrap(getJobTable())[
-	learner_type == "featureless" & algo_provider(algorithm) == "reference",
-]
-
-if (nrow(featureless_non_xplainfi_jobs) > 0) {
-	cli::cli_alert_warning(
-		"Removing {nrow(featureless_non_xplainfi_jobs)} job(s) for other methods with featureless learner"
-	)
-	removeExperiments(featureless_non_xplainfi_jobs)
-}
-
 # Exact SAGE enumerates 2^p coalitions; xplainfi caps p at max_features = 12
 sage_exact_too_wide <- unwrap(getJobTable())[
 	endsWith(algorithm, "_exact") & n_features > 12,

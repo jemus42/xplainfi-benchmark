@@ -36,29 +36,10 @@ save_plot <- function(
 
 # Importance -------------------------------------------------------------
 
-#' Aggregate results from batchtools registry
-#' @param results Result table as returned by reduceResultsDataTable(). Read from `here::here("results", "importance", "results.rds")` if NULL.
-clean_results_importance <- function(results, job_pars) {
-	tmpres <- data.table::rbindlist(results$result, fill = TRUE)
-	tmpres <- cbind(results[, .(job.id)], tmpres)
-	res <- ijoin(
-		tmpres,
-		job_pars[, .(
-			job.id,
-			repl,
-			problem,
-			algorithm,
-			learner_type,
-			# n_samples,
-			# n_features,
-			correlation,
-			n_repeats,
-			sampler,
-			n_permutations,
-			sage_n_samples
-		)],
-		by = "job.id"
-	)
+#' Importance results ready for plotting
+#' @param res Per-job store table from `latest_results("importance")`.
+clean_results_importance <- function(res) {
+	res <- data.table::copy(res)
 
 	# Minor issue where learner_performance var was incorrectly labelled in vip and iml
 	if ("learner_performance.regr.rsq" %in% names(res)) {
@@ -131,16 +112,7 @@ clean_results_importance <- function(results, job_pars) {
 
 	# res |> dplyr::count(algorithm, method, package, sampler)
 
-	# Extract importances
-	importances <- rbindlist(
-		lapply(results$job.id, \(x) {
-			importances <- results[job.id == x, result[[1]]$importance]
-			importances[, job.id := x]
-		}),
-		fill = TRUE
-	)
-	# Add job parameters (algorithm, problem parameters, ...)
-	importances <- merge(res[, -"importance"], importances, by = "job.id")
+	importances <- unnest_importance(res)
 
 	importances[, language := fifelse(package %in% c("fippy", "sage"), "Python", "R")]
 	importances[,
@@ -685,70 +657,12 @@ compute_variance_decomposition <- function(importances, package_filter = "xplain
 	components
 }
 
-#' Summarize learner performance from benchmark results
-#'
-#' @param results data.table Results from reduceResultsDataTable
-#' @param job_pars data.table Job parameters
-#' @return data.table with learner performance metrics
-summarize_learner_performance <- function(results, job_pars) {
-	# Extract learner performance from results
-	perf <- rbindlist(
-		lapply(seq_len(nrow(results)), function(i) {
-			lp <- results$result[[i]]$learner_performance
-			if (is.null(lp)) {
-				return(NULL)
-			}
-			data.table(
-				job.id = results$job.id[i],
-				learner_performance = lp
-			)
-		}),
-		fill = TRUE
-	)
-
-	if (nrow(perf) == 0) {
-		return(NULL)
-	}
-
-	# Join with job parameters
-	perf <- merge(
-		perf,
-		job_pars[, .(job.id, problem, algorithm, learner_type)],
-		by = "job.id"
-	)
-
-	# Summarize by problem and learner type
-	perf[,
-		.(
-			mean_perf = mean(learner_performance, na.rm = TRUE),
-			sd_perf = sd(learner_performance, na.rm = TRUE),
-			n = .N
-		),
-		by = .(problem, learner_type)
-	]
-}
-
 # Runtime ----------------------------------------------------------------
 
-clean_results_runtime <- function(results, job_pars) {
-	tmpres <- data.table::rbindlist(results$result, fill = TRUE)
-	tmpres <- cbind(results[, .(job.id)], tmpres)
-	tmpres[, scores := NULL]
-
-	res <- ijoin(
-		tmpres,
-		job_pars[, .(
-			job.id,
-			algorithm,
-			learner_type,
-			n_repeats,
-			sampler,
-			n_permutations,
-			sage_n_samples,
-			repl
-		)],
-		by = "job.id"
-	)
+#' Runtime results ready for plotting
+#' @param res Per-job store table from `latest_results("runtime")`.
+clean_results_runtime <- function(res) {
+	res <- data.table::copy(res)[, c("scores", "importance") := NULL]
 
 	# Metadata for grouping
 	res[, let(
@@ -776,7 +690,7 @@ clean_results_runtime <- function(results, job_pars) {
 			levels = c("PFI", "CFI", "mSAGE", "mSAGE-exact", "cSAGE", "cSAGE-exact", "LOCO")
 		)
 	]
-	res[, learner_type := factor(learner_type, levels = c("linear", "featureless"))]
+	res[, learner_type := factor(learner_type, levels = "linear")]
 	res[, algorithm_lab := sprintf("%s (%s)", method, package)]
 	res[, language := fifelse(package %in% c("fippy", "sage"), "Python", "R")]
 	res[,
