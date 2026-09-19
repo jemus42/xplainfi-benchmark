@@ -3,6 +3,10 @@ batchtools.conf.R
 attic
 overview.html
 plots/*
+.scratch
+mem.tsv
+TODO.md
+
 # results/ is tracked for now (versioned reduced tables); tighten later if needed
 
 # Python virtual environment (managed by uv)
