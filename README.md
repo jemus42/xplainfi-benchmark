@@ -172,7 +172,8 @@ defaults:
 - **Correlation** (correlated DGP): 0.2, 0.5, 0.7, 0.9
 - **Learner types**: linear, rf, mlp, boosting
 - **n_repeats** (PFI/CFI/LOCO): 100
-- **n_permutations** (SAGE): 100, 200 — with early stopping (`min_permutations = 20`)
+- **n_permutations** (SAGE): 100 — with early stopping (`min_permutations = 20`)
+- **Exact SAGE** (`*_exact`): `estimator = "exact"`, no permutation budget; runtime lane only for p ≤ 12
 - **sage_n_samples** (Monte-Carlo background size): 100
 - **Samplers** (CFI/ConditionalSAGE): arf, gaussian, knn
 - **Replications**: 50
@@ -180,7 +181,7 @@ defaults:
 
 The **runtime** lane (`runtime/config.R`) instead sweeps *scale*: `n_samples` ∈
 {100, 250, 1000, 5000, 10000} × `n_features` ∈ {5, 10, 25, 50}, with `learner_types`
-{featureless, linear}, `n_repeats` {1, 50, 100}, more `n_permutations`/`sage_n_samples`
+{linear}, `n_repeats` {1, 50}, more `n_permutations`/`sage_n_samples`
 grid points, and SAGE early stopping off.
 
 ## Experiment Design
