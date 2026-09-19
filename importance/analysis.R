@@ -20,29 +20,29 @@ pal_package <- c(
 # SAGE convergence check -------------------------------------------------
 
 importances[
-	!is.na(n_permutations_used),
+	!is.na(budget_used),
 	list(
-		min_perms = min(n_permutations_used),
-		max_perms = max(n_permutations_used),
-		median_perms = median(n_permutations_used),
-		mean_perms = mean(n_permutations_used)
+		min_budget = min(budget_used),
+		max_budget = max(budget_used),
+		median_budget = median(budget_used),
+		mean_budget = mean(budget_used)
 	),
 	by = .(method, problem_clean, package)
-][, fmt := sprintf("%.01f (<= %.01f)", mean_perms, max_perms)][] |>
+][, fmt := sprintf("%.01f (<= %.01f)", mean_budget, max_budget)][] |>
 	dcast(problem_clean + method ~ package)
 
-importances[!is.na(n_permutations_used)] |>
+importances[!is.na(budget_used)] |>
 	ggplot(
-		aes(x = n_permutations_used, y = problem_clean, color = algorithm_lab, fill = algorithm_lab)
+		aes(x = budget_used, y = problem_clean, color = algorithm_lab, fill = algorithm_lab)
 	) +
 	geom_boxplot() +
 	scale_fill_brewer(palette = "Dark2", aesthetics = c("color", "fill")) +
 	theme_minimal(base_size = 16) +
 	theme(legend.position = "top")
 
-importances[!is.na(n_permutations_used)] |>
+importances[!is.na(budget_used)] |>
 	ggplot(
-		aes(x = n_permutations_used, y = runtime / 60, color = algorithm_lab, fill = algorithm_lab)
+		aes(x = budget_used, y = runtime / 60, color = algorithm_lab, fill = algorithm_lab)
 	) +
 	facet_wrap(vars(problem_clean)) +
 	geom_point(size = 2, shape = 21) +
@@ -226,7 +226,7 @@ for (problem in unique(importances$problem)) {
 # 		runtime,
 # 		learner_performance,
 # 		converged,
-# 		n_permutations_used,
+# 		budget_used,
 # 		importance
 # 	)
 

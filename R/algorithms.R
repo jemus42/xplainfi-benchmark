@@ -130,6 +130,7 @@ algo_MarginalSAGE <- function(
 	instance,
 	estimator = "permutation",
 	n_permutations = 10,
+	n_coalitions = 100,
 	sage_n_samples = 200,
 	batch_size = 10000,
 	early_stopping = TRUE,
@@ -153,7 +154,7 @@ algo_MarginalSAGE <- function(
 				n_samples = sage_n_samples,
 				batch_size = batch_size
 			),
-			sage_estimator_args(estimator, n_permutations, early_stopping, min_permutations)
+			sage_estimator_args(estimator, n_permutations, n_coalitions, early_stopping, min_permutations)
 		)
 	)
 
@@ -173,34 +174,39 @@ algo_MarginalSAGE <- function(
 	)
 }
 
-# Exact estimator: enumerates all 2^p coalitions, so no permutation budget /
-# convergence args (xplainfi errors on n_permutations, warns on the others).
-algo_MarginalSAGE_exact <- function(data = NULL, job = NULL, instance, sage_n_samples = 200) {
-	algo_MarginalSAGE(
-		instance = instance,
-		estimator = "exact",
-		sage_n_samples = sage_n_samples
+# Estimator is a design parameter; irrelevant budget args arrive as NA from the
+# rbind(fill = TRUE) design and must not be passed on (xplainfi errors on them).
+sage_estimator_args <- function(
+	estimator,
+	n_permutations,
+	n_coalitions,
+	early_stopping,
+	min_permutations
+) {
+	switch(
+		estimator,
+		exact = list(estimator = "exact"),
+		permutation = list(
+			estimator = "permutation",
+			n_permutations = n_permutations,
+			early_stopping = early_stopping,
+			min_permutations = min_permutations
+		),
+		kernel = list(
+			estimator = "kernel",
+			n_coalitions = n_coalitions,
+			early_stopping = early_stopping
+		),
+		cli::cli_abort("Unknown estimator {.val {estimator}}")
 	)
 }
 
-sage_estimator_args <- function(estimator, n_permutations, early_stopping, min_permutations) {
-	if (estimator == "exact") {
-		return(list(estimator = "exact"))
-	}
-	list(
-		estimator = estimator,
-		n_permutations = n_permutations,
-		early_stopping = early_stopping,
-		min_permutations = min_permutations
-	)
-}
-
-# $n_permutations_used is defunct upstream; $budget reports effort in the
-# estimator's own unit, n_evals is the cross-estimator comparable count.
+# $budget reports effort in the estimator's own unit (permutations / coalition
+# draws / 2^p); n_evals is the cross-estimator comparable count.
 sage_budget <- function(method) {
 	b <- method$budget
 	data.table::data.table(
-		n_permutations_used = if (b$estimator == "permutation") b$used else NA_real_,
+		budget_used = b$used,
 		n_evals = b$n_evals,
 		converged = b$converged
 	)
@@ -217,6 +223,7 @@ algo_ConditionalSAGE <- function(
 	instance,
 	estimator = "permutation",
 	n_permutations = 10,
+	n_coalitions = 100,
 	sage_n_samples = 200,
 	sampler = "arf",
 	batch_size = 10000,
@@ -245,7 +252,7 @@ algo_ConditionalSAGE <- function(
 				n_samples = sage_n_samples,
 				batch_size = batch_size
 			),
-			sage_estimator_args(estimator, n_permutations, early_stopping, min_permutations)
+			sage_estimator_args(estimator, n_permutations, n_coalitions, early_stopping, min_permutations)
 		)
 	)
 
@@ -262,21 +269,6 @@ algo_ConditionalSAGE <- function(
 		n_features = instance$n_features,
 		n_samples = instance$n_samples,
 		task_type = instance$task_type
-	)
-}
-
-algo_ConditionalSAGE_exact <- function(
-	data = NULL,
-	job = NULL,
-	instance,
-	sage_n_samples = 200,
-	sampler = "arf"
-) {
-	algo_ConditionalSAGE(
-		instance = instance,
-		estimator = "exact",
-		sage_n_samples = sage_n_samples,
-		sampler = sampler
 	)
 }
 
@@ -701,12 +693,14 @@ algo_MarginalSAGE_fippy <- function(
 	data = NULL,
 	job = NULL,
 	instance,
+	estimator = "permutation", # fippy has no other estimator; design column for parity
 	n_permutations = 10,
 	sage_n_samples = 10,
 	sampler = "simple",
 	early_stopping = TRUE,
 	min_permutations = 20
 ) {
+	stopifnot(estimator == "permutation")
 	# Use first resampling iteration
 	train_ids <- instance$resampling$train_set(1)
 	test_ids <- instance$resampling$test_set(1)
@@ -800,7 +794,7 @@ algo_MarginalSAGE_fippy <- function(
 	# Extract explanation object (first element of tuple) and orderings (second element)
 	explanation <- sage_result[[1]]
 	orderings <- sage_result[[2]]
-	n_permutations_used <- nrow(orderings)
+	budget_used <- nrow(orderings)
 
 	fi_series <- explanation$fi_means_stds()
 	importance_dt <- data.table::data.table(
@@ -814,8 +808,8 @@ algo_MarginalSAGE_fippy <- function(
 		importance = list(importance_dt),
 		runtime = as.numeric(difftime(end_time, start_time, units = "secs")),
 		learner_performance = learner_performance,
-		n_permutations_used = n_permutations_used,
-		converged = n_permutations_used < n_permutations,
+		budget_used = budget_used,
+		converged = budget_used < n_permutations,
 		n_features = instance$n_features,
 		n_samples = instance$n_samples,
 		task_type = instance$task_type
@@ -831,12 +825,14 @@ algo_ConditionalSAGE_fippy <- function(
 	data = NULL,
 	job = NULL,
 	instance,
+	estimator = "permutation",
 	n_permutations = 10,
 	sage_n_samples = 10,
 	sampler = "gaussian",
 	early_stopping = TRUE,
 	min_permutations = 20
 ) {
+	stopifnot(estimator == "permutation")
 	# Use first resampling iteration
 	train_ids <- instance$resampling$train_set(1)
 	test_ids <- instance$resampling$test_set(1)
@@ -932,7 +928,7 @@ algo_ConditionalSAGE_fippy <- function(
 	# Extract explanation object (first element of tuple) and orderings (second element)
 	explanation <- sage_result[[1]]
 	orderings <- sage_result[[2]]
-	n_permutations_used <- nrow(orderings)
+	budget_used <- nrow(orderings)
 
 	fi_series <- explanation$fi_means_stds()
 	importance_dt <- data.table::data.table(
@@ -946,8 +942,8 @@ algo_ConditionalSAGE_fippy <- function(
 		importance = list(importance_dt),
 		runtime = as.numeric(difftime(end_time, start_time, units = "secs")),
 		learner_performance = learner_performance,
-		n_permutations_used = n_permutations_used,
-		converged = n_permutations_used < n_permutations,
+		budget_used = budget_used,
+		converged = budget_used < n_permutations,
 		n_features = instance$n_features,
 		n_samples = instance$n_samples,
 		task_type = instance$task_type
@@ -956,16 +952,19 @@ algo_ConditionalSAGE_fippy <- function(
 
 
 # ============================================================================
-# MarginalSAGE_sage - Official SAGE implementation with kernel estimator -> KernelSAGE
+# MarginalSAGE_sage - Official SAGE implementation (permutation or kernel estimator)
 # ============================================================================
 
 algo_MarginalSAGE_sage <- function(
 	data = NULL,
 	job = NULL,
 	instance,
+	estimator = "kernel",
+	n_permutations = NA,
+	n_coalitions = NA,
 	sage_n_samples = 200, # Background data size for marginalization
 	early_stopping = TRUE,
-	min_permutations = 20
+	min_permutations = 20 # unused: sage has no minimum, kept for a uniform design
 ) {
 	# Use first resampling iteration
 	train_ids <- instance$resampling$train_set(1)
@@ -1018,7 +1017,6 @@ algo_MarginalSAGE_sage <- function(
 		data = background_data
 	)
 
-	# Create KernelEstimator
 	loss <- if (instance$task_type == "regr") "mse" else "cross entropy"
 
 	# Handle random_state
@@ -1028,26 +1026,49 @@ algo_MarginalSAGE_sage <- function(
 		random_state <- 2093564L
 	}
 
-	estimator <- sage$KernelEstimator(
+	# sage draws batch_size samples per loop and runs floor/ceil(budget / batch_size)
+	# loops, so the default 512 silently rounds small budgets to 0 or 512. Pick the
+	# largest batch <= 512 that divides the budget evenly. Unit caveat: a sage
+	# "permutation"/coalition is one sampled test row, not a pass over the test set.
+	as_budget <- function(x) if (is.na(x)) NULL else as.integer(x)
+	budget <- switch(estimator, kernel = n_coalitions, permutation = n_permutations)
+	batch_size <- if (is.na(budget)) 512L else as.integer(ceiling(budget / ceiling(budget / 512)))
+	estimator_cls <- switch(
+		estimator,
+		kernel = sage$KernelEstimator,
+		permutation = sage$PermutationEstimator,
+		cli::cli_abort("Unknown estimator {.val {estimator}}")
+	)
+	sage_estimator <- estimator_cls(
 		imputer = imputer,
 		loss = loss,
 		random_state = as.integer(random_state)
 	)
+	# sage's KernelEstimator calls the coalition budget n_samples
+	budget_args <- switch(
+		estimator,
+		kernel = list(n_samples = as_budget(n_coalitions)),
+		permutation = list(n_permutations = as_budget(n_permutations))
+	)
 
 	start_time <- Sys.time()
 
-	# Compute SAGE values with convergence detection
-	# Note: Featureless learners are excluded from KernelSAGE in experiment setup
-	# to avoid indefinite convergence loops
 	# Convert to numpy arrays explicitly to avoid shape attribute errors
 	np <- reticulate::import("numpy", convert = FALSE)
 
-	explanation <- estimator(
-		X = np$array(sklearn_data$X_test),
-		Y = np$array(sklearn_data$y_test),
-		detect_convergence = early_stopping,
-		verbose = FALSE,
-		bar = FALSE
+	explanation <- do.call(
+		sage_estimator,
+		c(
+			list(
+				X = np$array(sklearn_data$X_test),
+				Y = np$array(sklearn_data$y_test),
+				batch_size = batch_size,
+				detect_convergence = early_stopping,
+				verbose = FALSE,
+				bar = FALSE
+			),
+			budget_args
+		)
 	)
 
 	end_time <- Sys.time()

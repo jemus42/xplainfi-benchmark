@@ -138,7 +138,7 @@ read_provenance <- function(reg_path) {
 	"runtime",
 	"learner_performance",
 	"learner_performance.regr.rsq",
-	"n_permutations_used",
+	"budget_used",
 	"n_evals",
 	"converged",
 	"n_features",
