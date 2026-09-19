@@ -85,12 +85,15 @@ run_id <- function() {
 }
 
 # One-row provenance record describing the environment a set of results was
-# produced in. Deliberately small: run_id (version + SHA) is the primary key.
+# produced in. run_id (xplainfi version + SHA) is the primary key; arf is tracked
+# too since the CFI/ConditionalSAGE arf sampler can change under a fixed xplainfi.
 capture_provenance <- function(providers = "all") {
 	data.table::data.table(
 		run_id = run_id(),
 		xplainfi_version = as.character(utils::packageVersion("xplainfi")),
 		xplainfi_sha = lockfile_sha("xplainfi"),
+		arf_version = as.character(utils::packageVersion("arf")),
+		arf_sha = lockfile_sha("arf"),
 		r_version = paste(R.version$major, R.version$minor, sep = "."),
 		providers = paste(providers, collapse = ","),
 		setup_time = format(Sys.time(), tz = "UTC", usetz = TRUE)
@@ -145,7 +148,15 @@ read_provenance <- function(reg_path) {
 	"n_samples",
 	"task_type"
 )
-.prov_cols <- c("provider", "run_id", "xplainfi_version", "xplainfi_sha", "setup_time")
+.prov_cols <- c(
+	"provider",
+	"run_id",
+	"xplainfi_version",
+	"xplainfi_sha",
+	"arf_version",
+	"arf_sha",
+	"setup_time"
+)
 
 design_cols <- function(dt) {
 	setdiff(names(dt), c("job.id", .result_cols, .prov_cols))

@@ -38,7 +38,9 @@ reference implementations, on two axes: **results** (correctness) and **runtime*
   `<version>-cran`. Automatic, nothing to track by hand. `reg_path =
   registries/<lane>/<run_id>/`; same code → same registry (resume). A deliberate
   second run on identical code: `XPLAINFI_BENCH_RUN=<label>` appends `-<label>`.
-  Each registry stores `provenance.rds` (run_id, version, SHA, setup_time).
+  Each registry stores `provenance.rds` (run_id, xplainfi + arf version/SHA, setup_time);
+  arf is tracked because the arf sampler behind CFI/ConditionalSAGE can change under a
+  fixed xplainfi. It stamps rows, it does not key the registry.
 - **Result store**: `collect-results.R` → `collect_registry()` → one per-job file
   `results/<lane>/<run_id>.rds` (job params + unpacked `algo_*` result fields +
   provenance; `importance`/`scores` stay nested, `unnest_importance()` for long form).

@@ -177,7 +177,7 @@ defaults:
 - **Sample size**: 5000 (`conf$n_samples`)
 - **Correlation** (correlated DGP): 0.2, 0.5, 0.7, 0.9
 - **Learner types**: linear, rf, mlp, boosting
-- **n_repeats** (PFI/CFI/LOCO): 100
+- **n_repeats** (PFI/CFI): 50 — per-repeat `$scores()` are kept in the store, so a smaller `n_repeats` can be evaluated post hoc; LOCO is pinned to 1
 - **n_permutations** (permutation SAGE): 100 — with early stopping (`min_permutations = 20`)
 - **n_coalitions** (kernel SAGE): 100, 500 (`n_evals = 2 + 2 n_coalitions`, vs
   `1 + n_permutations · p` for permutation)

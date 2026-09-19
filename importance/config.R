@@ -23,8 +23,9 @@ conf <- list(
 	n_samples = 5000,
 	# Affects correlation task
 	correlation = c(0.2, 0.5, 0.7, 0.9),
-	# Affects PFI, CFI, and LOCO iterations
-	n_repeats = 100,
+	# PFI/CFI perturbation repeats. Per-repeat scores are kept in the store
+	# ($scores(), n_iters x n_repeats x feature), so adequacy can be checked post hoc.
+	n_repeats = 50,
 	# SAGE permutations with convergence detection (across all implementations);
 	# 100 is sufficient in practice.
 	n_permutations = 100,
