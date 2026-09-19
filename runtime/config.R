@@ -30,14 +30,14 @@ conf <- list(
 	# Only one task with variable number of features
 	n_features = c(5, 10, 25, 50),
 	# Affects PFI, CFI, and LOCO iterations
-	n_repeats = c(1, 50, 100),
+	n_repeats = c(1, 50),
 	# For SAGE permutations
 	n_permutations = c(10, 20, 50, 100),
 	sage_early_stopping = FALSE,
 	# Size of sampled data used for Monte Carlo integration in SAGE methods
-	sage_n_samples = c(10, 50, 100, 200),
+	sage_n_samples = c(10, 20, 100, 200),
 	# Types of learners to use for each method, uses create_learner helper
-	learner_types = c("featureless", "linear"),
+	learner_types = c("linear"),
 	# Conditional samplers for CFI and ConditionalSAGE
 	samplers = c(
 		"arf",

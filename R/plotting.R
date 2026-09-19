@@ -75,10 +75,12 @@ clean_results_importance <- function(results, job_pars) {
 	# Metadata for grouping
 	res[, let(
 		method = fcase(
-			startsWith(algorithm, "PFI")             , "PFI"   ,
-			startsWith(algorithm, "CFI")             , "CFI"   ,
-			startsWith(algorithm, "LOCO")            , "LOCO"  ,
-			startsWith(algorithm, "MarginalSAGE")    , "mSAGE" ,
+			startsWith(algorithm, "PFI")             , "PFI"         ,
+			startsWith(algorithm, "CFI")             , "CFI"         ,
+			startsWith(algorithm, "LOCO")            , "LOCO"        ,
+			algorithm == "MarginalSAGE_exact"        , "mSAGE-exact" ,
+			algorithm == "ConditionalSAGE_exact"     , "cSAGE-exact" ,
+			startsWith(algorithm, "MarginalSAGE")    , "mSAGE"       ,
 			startsWith(algorithm, "ConditionalSAGE") , "cSAGE"
 		),
 		package = fcase(
@@ -90,7 +92,12 @@ clean_results_importance <- function(results, job_pars) {
 		)
 	)]
 	res[, package := factor(package, levels = c("xplainfi", "fippy", "vip", "iml", "sage"))]
-	res[, method := factor(method, levels = c("PFI", "CFI", "mSAGE", "cSAGE", "LOCO"))]
+	res[,
+		method := factor(
+			method,
+			levels = c("PFI", "CFI", "mSAGE", "mSAGE-exact", "cSAGE", "cSAGE-exact", "LOCO")
+		)
+	]
 	res[, learner_type := factor(learner_type, levels = c("linear", "rf", "boosting", "mlp"))]
 	res[, algorithm_lab := sprintf("%s (%s)", method, package)]
 	res[,
@@ -111,9 +118,11 @@ clean_results_importance <- function(results, job_pars) {
 				"CFI (fippy)",
 				"PFI (fippy)",
 				"mSAGE (xplainfi)",
+				"mSAGE-exact (xplainfi)",
 				"mSAGE (sage)",
 				"mSAGE (fippy)",
 				"cSAGE (xplainfi)",
+				"cSAGE-exact (xplainfi)",
 				"cSAGE (fippy)",
 				"LOCO (xplainfi)"
 			)
@@ -744,10 +753,12 @@ clean_results_runtime <- function(results, job_pars) {
 	# Metadata for grouping
 	res[, let(
 		method = fcase(
-			startsWith(algorithm, "PFI")             , "PFI"   ,
-			startsWith(algorithm, "CFI")             , "CFI"   ,
-			startsWith(algorithm, "LOCO")            , "LOCO"  ,
-			startsWith(algorithm, "MarginalSAGE")    , "mSAGE" ,
+			startsWith(algorithm, "PFI")             , "PFI"         ,
+			startsWith(algorithm, "CFI")             , "CFI"         ,
+			startsWith(algorithm, "LOCO")            , "LOCO"        ,
+			algorithm == "MarginalSAGE_exact"        , "mSAGE-exact" ,
+			algorithm == "ConditionalSAGE_exact"     , "cSAGE-exact" ,
+			startsWith(algorithm, "MarginalSAGE")    , "mSAGE"       ,
 			startsWith(algorithm, "ConditionalSAGE") , "cSAGE"
 		),
 		package = fcase(
@@ -759,7 +770,12 @@ clean_results_runtime <- function(results, job_pars) {
 		)
 	)]
 	res[, package := factor(package, levels = c("xplainfi", "fippy", "vip", "iml", "sage"))]
-	res[, method := factor(method, levels = c("PFI", "CFI", "mSAGE", "cSAGE", "LOCO"))]
+	res[,
+		method := factor(
+			method,
+			levels = c("PFI", "CFI", "mSAGE", "mSAGE-exact", "cSAGE", "cSAGE-exact", "LOCO")
+		)
+	]
 	res[, learner_type := factor(learner_type, levels = c("linear", "featureless"))]
 	res[, algorithm_lab := sprintf("%s (%s)", method, package)]
 	res[, language := fifelse(package %in% c("fippy", "sage"), "Python", "R")]
@@ -774,9 +790,11 @@ clean_results_runtime <- function(results, job_pars) {
 				"CFI (fippy)",
 				"PFI (fippy)",
 				"mSAGE (xplainfi)",
+				"mSAGE-exact (xplainfi)",
 				"mSAGE (sage)",
 				"mSAGE (fippy)",
 				"cSAGE (xplainfi)",
+				"cSAGE-exact (xplainfi)",
 				"cSAGE (fippy)",
 				"LOCO (xplainfi)"
 			)

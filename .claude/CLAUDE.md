@@ -17,7 +17,8 @@ reference implementations, on two axes: **results** (correctness) and **runtime*
 - `setup-common.R` is the bootstrap: pkg checks + `source_r()`, which sources every
   `.R` in `R/` into the global env (like `targets::tar_source()`). Scripts source
   `setup-common.R` instead of listing individual `R/` files; a new helper in `R/` is
-  picked up automatically. (Registry workers still get an explicit `source=` list.)
+  picked up automatically. Registry workers `source=` all of `R/` + the lane config the
+  same way, since batchtools serializes only the registered fn, not its helpers.
 - `registries/<lane>/xplainfi-<version>/` — batchtools registries (gitignored, scratch).
 - `results/<lane>/` — durable reduced tables (tracked).
 - Deps via `Makefile`: `make setup` = `rv sync` (R) + `uv sync --frozen` (Python

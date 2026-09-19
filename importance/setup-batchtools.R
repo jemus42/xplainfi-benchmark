@@ -21,7 +21,12 @@ if (!fs::dir_exists(conf$reg_path)) {
 		file.dir = conf$reg_path,
 		packages = c("mlr3learners", "xplainfi"),
 		seed = conf$seed,
-		source = here::here(c("R/helpers.R", "R/helpers-python.R", "importance/config.R"))
+		# Workers get all of R/ (pure definitions, mirrors source_r()) so algo fns
+		# may call siblings; batchtools only serializes the registered fn itself.
+		source = c(
+			list.files(here::here("R"), pattern = "\\.R$", full.names = TRUE),
+			here::here("importance", "config.R")
+		)
 	)
 } else {
 	cli::cli_alert_warning("Loading existing registry at {.file {fs::path_rel(conf$reg_path)}}")
@@ -57,6 +62,8 @@ algo_funs <- list(
 	LOCO = algo_LOCO,
 	MarginalSAGE = algo_MarginalSAGE,
 	ConditionalSAGE = algo_ConditionalSAGE,
+	MarginalSAGE_exact = algo_MarginalSAGE_exact,
+	ConditionalSAGE_exact = algo_ConditionalSAGE_exact,
 	PFI_iml = algo_PFI_iml,
 	PFI_vip = algo_PFI_vip,
 	PFI_fippy = algo_PFI_fippy,
@@ -168,6 +175,16 @@ algo_designs <- list(
 		min_permutations = conf$min_permutations
 	),
 
+	# Exact SAGE: all 2^p coalitions, no permutation budget. sage_n_samples stays:
+	# Monte Carlo over reference rows is the remaining sampling error.
+	MarginalSAGE_exact = CJ(
+		sage_n_samples = conf$sage_n_samples
+	),
+	ConditionalSAGE_exact = CJ(
+		sage_n_samples = conf$sage_n_samples,
+		sampler = conf$samplers
+	),
+
 	# PFI_iml: Reference implementation from iml package
 	PFI_iml = data.table(
 		n_repeats = conf$n_repeats
@@ -243,8 +260,7 @@ addExperiments(
 
 # Featureless learner is only used for xplainfi runtime benchmarking
 featureless_non_xplainfi_jobs <- unwrap(getJobTable())[
-	learner_type == "featureless" &
-		algorithm %in% c("PFI", "CFI", "MarginalSAGE", "ConditionalSAGE", "LOCO"),
+	learner_type == "featureless" & algo_provider(algorithm) == "xplainfi",
 ]
 
 if (nrow(featureless_non_xplainfi_jobs) > 0) {

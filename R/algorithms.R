@@ -128,6 +128,7 @@ algo_MarginalSAGE <- function(
 	data = NULL,
 	job = NULL,
 	instance,
+	estimator = "permutation",
 	n_permutations = 10,
 	sage_n_samples = 200,
 	batch_size = 10000,
@@ -141,16 +142,19 @@ algo_MarginalSAGE <- function(
 		task = instance$task
 	)
 
-	method <- MarginalSAGE$new(
-		task = instance$task,
-		learner = learner,
-		measure = instance$measure,
-		resampling = instance$resampling,
-		n_permutations = n_permutations,
-		n_samples = sage_n_samples,
-		batch_size = batch_size,
-		early_stopping = early_stopping,
-		min_permutations = min_permutations
+	method <- do.call(
+		MarginalSAGE$new,
+		c(
+			list(
+				task = instance$task,
+				learner = learner,
+				measure = instance$measure,
+				resampling = instance$resampling,
+				n_samples = sage_n_samples,
+				batch_size = batch_size
+			),
+			sage_estimator_args(estimator, n_permutations, early_stopping, min_permutations)
+		)
 	)
 
 	start_time <- Sys.time()
@@ -162,11 +166,43 @@ algo_MarginalSAGE <- function(
 		scores = list(method$scores()),
 		runtime = as.numeric(difftime(end_time, start_time, units = "secs")),
 		learner_performance = method$resample_result$aggregate(instance$measure_eval),
-		n_permutations_used = method$n_permutations_used,
-		converged = method$converged,
+		sage_budget(method),
 		n_features = instance$n_features,
 		n_samples = instance$n_samples,
 		task_type = instance$task_type
+	)
+}
+
+# Exact estimator: enumerates all 2^p coalitions, so no permutation budget /
+# convergence args (xplainfi errors on n_permutations, warns on the others).
+algo_MarginalSAGE_exact <- function(data = NULL, job = NULL, instance, sage_n_samples = 200) {
+	algo_MarginalSAGE(
+		instance = instance,
+		estimator = "exact",
+		sage_n_samples = sage_n_samples
+	)
+}
+
+sage_estimator_args <- function(estimator, n_permutations, early_stopping, min_permutations) {
+	if (estimator == "exact") {
+		return(list(estimator = "exact"))
+	}
+	list(
+		estimator = estimator,
+		n_permutations = n_permutations,
+		early_stopping = early_stopping,
+		min_permutations = min_permutations
+	)
+}
+
+# $n_permutations_used is defunct upstream; $budget reports effort in the
+# estimator's own unit, n_evals is the cross-estimator comparable count.
+sage_budget <- function(method) {
+	b <- method$budget
+	data.table::data.table(
+		n_permutations_used = if (b$estimator == "permutation") b$used else NA_real_,
+		n_evals = b$n_evals,
+		converged = b$converged
 	)
 }
 
@@ -179,6 +215,7 @@ algo_ConditionalSAGE <- function(
 	data = NULL,
 	job = NULL,
 	instance,
+	estimator = "permutation",
 	n_permutations = 10,
 	sage_n_samples = 200,
 	sampler = "arf",
@@ -196,17 +233,20 @@ algo_ConditionalSAGE <- function(
 	# Create sampler instance
 	sampler_instance <- create_sampler(sampler = sampler, task = instance$task)
 
-	method <- ConditionalSAGE$new(
-		task = instance$task,
-		learner = learner,
-		measure = instance$measure,
-		resampling = instance$resampling,
-		sampler = sampler_instance,
-		n_permutations = n_permutations,
-		n_samples = sage_n_samples,
-		batch_size = batch_size,
-		early_stopping = early_stopping,
-		min_permutations = min_permutations
+	method <- do.call(
+		ConditionalSAGE$new,
+		c(
+			list(
+				task = instance$task,
+				learner = learner,
+				measure = instance$measure,
+				resampling = instance$resampling,
+				sampler = sampler_instance,
+				n_samples = sage_n_samples,
+				batch_size = batch_size
+			),
+			sage_estimator_args(estimator, n_permutations, early_stopping, min_permutations)
+		)
 	)
 
 	start_time <- Sys.time()
@@ -218,11 +258,25 @@ algo_ConditionalSAGE <- function(
 		scores = list(method$scores()),
 		runtime = as.numeric(difftime(end_time, start_time, units = "secs")),
 		learner_performance = method$resample_result$aggregate(instance$measure_eval),
-		n_permutations_used = method$n_permutations_used,
-		converged = method$converged,
+		sage_budget(method),
 		n_features = instance$n_features,
 		n_samples = instance$n_samples,
 		task_type = instance$task_type
+	)
+}
+
+algo_ConditionalSAGE_exact <- function(
+	data = NULL,
+	job = NULL,
+	instance,
+	sage_n_samples = 200,
+	sampler = "arf"
+) {
+	algo_ConditionalSAGE(
+		instance = instance,
+		estimator = "exact",
+		sage_n_samples = sage_n_samples,
+		sampler = sampler
 	)
 }
 
