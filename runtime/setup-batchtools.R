@@ -51,8 +51,6 @@ algo_funs <- list(
 	LOCO = algo_LOCO,
 	MarginalSAGE = algo_MarginalSAGE,
 	ConditionalSAGE = algo_ConditionalSAGE,
-	MarginalSAGE_exact = algo_MarginalSAGE_exact,
-	ConditionalSAGE_exact = algo_ConditionalSAGE_exact,
 	PFI_iml = algo_PFI_iml,
 	PFI_vip = algo_PFI_vip,
 	PFI_fippy = algo_PFI_fippy,
@@ -107,29 +105,36 @@ algo_designs <- list(
 		n_repeats = 1L
 	),
 
-	# MarginalSAGE
-	MarginalSAGE = CJ(
-		n_permutations = conf$n_permutations,
-		sage_n_samples = conf$sage_n_samples,
-		early_stopping = conf$sage_early_stopping
+	# SAGE: estimator is a design parameter, one grid per estimator (see the
+	# importance lane). Early stopping is off here, so budgets are exact costs.
+	MarginalSAGE = rbind(
+		CJ(
+			estimator = "permutation",
+			sage_n_samples = conf$sage_n_samples,
+			n_permutations = conf$n_permutations,
+			early_stopping = conf$sage_early_stopping
+		),
+		CJ(
+			estimator = "kernel",
+			sage_n_samples = conf$sage_n_samples,
+			n_coalitions = conf$n_coalitions,
+			early_stopping = conf$sage_early_stopping
+		),
+		CJ(estimator = "exact", sage_n_samples = conf$sage_n_samples),
+		fill = TRUE
 	),
 
-	# ConditionalSAGE (with samplers)
-	ConditionalSAGE = CJ(
-		n_permutations = conf$n_permutations,
-		sage_n_samples = conf$sage_n_samples,
-		sampler = conf$samplers,
-		early_stopping = conf$sage_early_stopping
-	),
-
-	# Exact SAGE: all 2^p coalitions, no permutation budget. sage_n_samples stays:
-	# Monte Carlo over reference rows is the remaining sampling error.
-	MarginalSAGE_exact = CJ(
-		sage_n_samples = conf$sage_n_samples
-	),
-	ConditionalSAGE_exact = CJ(
-		sage_n_samples = conf$sage_n_samples,
-		sampler = conf$samplers
+	# ConditionalSAGE (with samplers); no kernel estimator upstream yet
+	ConditionalSAGE = rbind(
+		CJ(
+			estimator = "permutation",
+			sage_n_samples = conf$sage_n_samples,
+			n_permutations = conf$n_permutations,
+			early_stopping = conf$sage_early_stopping,
+			sampler = conf$samplers
+		),
+		CJ(estimator = "exact", sage_n_samples = conf$sage_n_samples, sampler = conf$samplers),
+		fill = TRUE
 	),
 
 	# PFI_iml: Reference implementation from iml package
@@ -156,6 +161,7 @@ algo_designs <- list(
 
 	# MarginalSAGE_fippy: Marginal SAGE from fippy package (Python)
 	MarginalSAGE_fippy = CJ(
+		estimator = "permutation",
 		n_permutations = conf$n_permutations,
 		sage_n_samples = conf$sage_n_samples,
 		early_stopping = conf$sage_early_stopping,
@@ -164,16 +170,28 @@ algo_designs <- list(
 
 	# ConditionalSAGE_fippy: Conditional SAGE from fippy package (Python)
 	ConditionalSAGE_fippy = CJ(
+		estimator = "permutation",
 		n_permutations = conf$n_permutations,
 		sage_n_samples = conf$sage_n_samples,
 		early_stopping = conf$sage_early_stopping,
 		sampler = "gaussian"
 	),
 
-	# Kernel SAGE: Official SAGE implementation with kernel estimator
-	MarginalSAGE_sage = CJ(
-		sage_n_samples = conf$sage_n_samples,
-		early_stopping = conf$sage_early_stopping
+	# Official sage package: permutation and kernel estimators, same budgets as xplainfi
+	MarginalSAGE_sage = rbind(
+		CJ(
+			estimator = "permutation",
+			sage_n_samples = conf$sage_n_samples,
+			n_permutations = conf$n_permutations,
+			early_stopping = conf$sage_early_stopping
+		),
+		CJ(
+			estimator = "kernel",
+			sage_n_samples = conf$sage_n_samples,
+			n_coalitions = conf$n_coalitions,
+			early_stopping = conf$sage_early_stopping
+		),
+		fill = TRUE
 	)
 )
 
@@ -198,7 +216,7 @@ addExperiments(
 
 # Exact SAGE enumerates 2^p coalitions; xplainfi caps p at max_features = 12
 sage_exact_too_wide <- unwrap(getJobTable())[
-	endsWith(algorithm, "_exact") & n_features > 12,
+	estimator == "exact" & n_features > 12,
 ]
 
 if (nrow(sage_exact_too_wide) > 0) {

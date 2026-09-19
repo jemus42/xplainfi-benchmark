@@ -27,6 +27,8 @@ conf <- list(
 	n_repeats = c(1, 50),
 	# For SAGE permutations
 	n_permutations = c(10, 20, 50, 100),
+	# Kernel SAGE coalition budget; spans the permutation n_evals range (1 + n_permutations * p)
+	n_coalitions = c(50, 250, 1000),
 	sage_early_stopping = FALSE,
 	# Size of sampled data used for Monte Carlo integration in SAGE methods
 	sage_n_samples = c(10, 20, 100, 200),

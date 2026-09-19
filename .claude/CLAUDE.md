@@ -126,5 +126,9 @@ reference implementations, on two axes: **results** (correctness) and **runtime*
 
 - `docs/` is gitignored (pkgdown default) but `docs/overview.qmd` is tracked (moved
   there). New files under `docs/` are silently ignored — `git add -f` them.
-- Kernel SAGE: xplainfi now ships its own `estimator = "kernel"`; the benchmark's
-  `MarginalSAGE_sage` is the *external* `sage` package reference, not xplainfi's.
+- SAGE `estimator` (permutation / kernel / exact) is a **design column**, never a name
+  segment: per-estimator `CJ()` blocks `rbind(fill = TRUE)`-ed, NA budget args dropped
+  by `sage_estimator_args()`. Kernel is marginal-only upstream. `MarginalSAGE_sage`
+  (external `sage` pkg) takes the same `estimator` column; its `n_permutations` /
+  `n_coalitions` count sampled test rows, not test-set passes — budgets are not
+  cost-equivalent to xplainfi's, `$budget$n_evals` is the comparable count there.

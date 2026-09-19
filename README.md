@@ -83,19 +83,21 @@ count and sample size to profile how methods scale.
 - **PFI** — Permutation Feature Importance
 - **CFI** — Conditional FI (samplers: arf, gaussian, knn, ctree)
 - **LOCO** — Leave-One-Covariate-Out
-- **MarginalSAGE** / **ConditionalSAGE** — SAGE with marginal / conditional sampling
+- **MarginalSAGE** / **ConditionalSAGE** — SAGE with marginal / conditional sampling.
+  The `estimator` is a design parameter, not part of the name: `permutation`
+  (budget `n_permutations`), `kernel` (`n_coalitions`, marginal only) and `exact`
+  (all 2^p coalitions, no sampling error — the ground truth for the other two).
 
 ### Reference implementations (validation)
 - **PFI_iml** — PFI from the `iml` package (`compare = "difference"`)
 - **PFI_vip** — PFI from the `vip` package
 - **PFI_fippy** / **CFI_fippy** — PFI / CFI from the Python `fippy` package
 - **MarginalSAGE_fippy** / **ConditionalSAGE_fippy** — SAGE from `fippy`
-- **MarginalSAGE_sage** — kernel-estimator SAGE from the Python `sage` package
-  (`sage-importance`, aka iancovert/sage)
+- **MarginalSAGE_sage** — SAGE from the Python `sage` package (`sage-importance`,
+  aka iancovert/sage), `estimator` ∈ {`permutation`, `kernel`} like xplainfi's
 
-> Note: xplainfi now ships its own kernel SAGE (`estimator = "kernel"`); the
-> `MarginalSAGE_sage` algorithm above is the *external* `sage` package, kept as a
-> reference for that estimator.
+Algorithm names carry method + implementing package only; anything that varies
+within an implementation (estimator, sampler, budgets) is a design column.
 
 ## Usage
 
@@ -176,8 +178,10 @@ defaults:
 - **Correlation** (correlated DGP): 0.2, 0.5, 0.7, 0.9
 - **Learner types**: linear, rf, mlp, boosting
 - **n_repeats** (PFI/CFI/LOCO): 100
-- **n_permutations** (SAGE): 100 — with early stopping (`min_permutations = 20`)
-- **Exact SAGE** (`*_exact`): `estimator = "exact"`, no permutation budget; runtime lane only for p ≤ 12
+- **n_permutations** (permutation SAGE): 100 — with early stopping (`min_permutations = 20`)
+- **n_coalitions** (kernel SAGE): 100, 500 (`n_evals = 2 + 2 n_coalitions`, vs
+  `1 + n_permutations · p` for permutation)
+- **Exact SAGE**: `estimator = "exact"`, no budget; runtime lane only for p ≤ 12
 - **sage_n_samples** (Monte-Carlo background size): 100
 - **Samplers** (CFI/ConditionalSAGE): arf, gaussian, knn
 - **Replications**: 50

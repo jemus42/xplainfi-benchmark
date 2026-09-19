@@ -29,6 +29,9 @@ conf <- list(
 	# 100 is sufficient in practice.
 	n_permutations = 100,
 	min_permutations = 20,
+	# Kernel SAGE coalition budget. n_evals = 2 + 2 * n_coalitions vs 1 + n_permutations * p
+	# for permutation, so 500 is roughly on par with 100 permutations at p = 10
+	n_coalitions = c(100, 500),
 	sage_early_stopping = TRUE,
 	# Size of sampled data used for Monte Carlo integration in SAGE methods, 200 was usually sufficient
 	# increases RAM usage a lot if set too high, and returns are diminishing somewhat quickly
