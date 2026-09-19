@@ -1,13 +1,9 @@
 # Configuration file for batchtools experiment
 # Experiment settings
 
-# Registry directory is namespaced by the xplainfi version actually installed,
-# so results for different versions are retained side by side. Override with
-# XPLAINFI_BENCH_VERSION to point at a historical registry (e.g. for collection).
-xplainfi_version <- Sys.getenv(
-	"XPLAINFI_BENCH_VERSION",
-	unset = as.character(utils::packageVersion("xplainfi"))
-)
+# run_id() (R/provenance.R) keys the registry by installed xplainfi version +
+# git SHA; sourced here directly since workers and scripts load config.R first.
+source(here::here("R", "provenance.R"))
 
 # Which implementations to include: "xplainfi", "reference", or "all".
 # Comma-separated. Use "xplainfi" to re-run only the package under test after a
@@ -19,9 +15,7 @@ providers <- trimws(strsplit(
 
 conf <- list(
 	# General batchtools settings
-	reg_path = fs::path(
-		here::here("registries", "runtime", paste0("xplainfi-", xplainfi_version))
-	),
+	reg_path = here::here("registries", "runtime", run_id()),
 	providers = providers,
 	seed = 2025,
 	repls = 50,

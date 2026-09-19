@@ -7,9 +7,10 @@
 #   1. Provider classification: which implementation an algorithm belongs to
 #      ("xplainfi" = the package under test, "reference" = external comparison
 #      implementations). Convention-based so new algorithms need no bookkeeping.
-#   2. Provenance capture: pin a set of results to the exact xplainfi version and
-#      git SHA they were produced with, so results can be retained and compared
-#      across versions.
+#   2. Provenance + result store: registries are keyed by run_id() (xplainfi
+#      version + git SHA); collected results are appended to results/<lane>/ as
+#      one file per run and stacked on read, so runs can be compared across
+#      versions without re-running anything.
 
 # ---------------------------------------------------------------------------
 # Provider classification (convention over configuration)
@@ -68,11 +69,26 @@ lockfile_sha <- function(pkg = "xplainfi", lockfile = here::here("rv.lock")) {
 	sub('sha = "([0-9a-f]+)"', "\\1", hit[1])
 }
 
+# Registry / result-store id for the installed xplainfi: `<version>-<sha7>` for a
+# git source in rv.lock, `<version>-cran` otherwise. Same code -> same id, so
+# re-running setup resumes the registry. XPLAINFI_BENCH_RUN appends a label for
+# a deliberate second run on identical code (e.g. a grid experiment).
+run_id <- function() {
+	version <- as.character(utils::packageVersion("xplainfi"))
+	sha <- lockfile_sha("xplainfi")
+	id <- paste0(version, "-", if (is.na(sha)) "cran" else substr(sha, 1, 7))
+	label <- Sys.getenv("XPLAINFI_BENCH_RUN", unset = "")
+	if (nzchar(label)) {
+		id <- paste0(id, "-", label)
+	}
+	id
+}
+
 # One-row provenance record describing the environment a set of results was
-# produced in. Deliberately small: xplainfi version + SHA are the primary keys;
-# the run date is already stored per job in the batchtools registry.
+# produced in. Deliberately small: run_id (version + SHA) is the primary key.
 capture_provenance <- function(providers = "all") {
 	data.table::data.table(
+		run_id = run_id(),
 		xplainfi_version = as.character(utils::packageVersion("xplainfi")),
 		xplainfi_sha = lockfile_sha("xplainfi"),
 		r_version = paste(R.version$major, R.version$minor, sep = "."),
@@ -104,126 +120,112 @@ read_provenance <- function(reg_path) {
 }
 
 # ---------------------------------------------------------------------------
-# Result reduction with provenance stamping
+# Result store: one file per run, stacked on read
 # ---------------------------------------------------------------------------
+# Registries are disposable scratch. `collect_registry()` reduces one to a
+# per-job table and writes results/<lane>/<run_id>.rds; `load_results()` stacks
+# every such file into the full history and `latest_results()` keeps, per job
+# design, the row from the newest run. Because instances are seed-synchronised
+# across registries (problem.seed + repl - 1), a partial re-run of one algorithm
+# replaces exactly its rows and reference rows survive from older runs.
 
-# Reduce a registry to a long importance table (one row per feature per job),
-# joined with job parameters and stamped with provider + provenance columns.
-# Returns an empty data.table if the registry has no results yet.
-#
-# The `provider`, `xplainfi_version`, and `xplainfi_sha` columns make each row
-# self-describing, so tables from different xplainfi versions can be stacked and
-# still be told apart. See combine_reduced() for the paired-comparison key.
-reduce_importances <- function(reg, reg_path = reg$file.dir) {
+# Columns produced by algo_* result lists (see R/algorithms.R). Everything else
+# in a store row is a job parameter and thus part of the design key. Adding a
+# new result field means adding it here, or reduce_registry() aborts.
+.result_cols <- c(
+	"scores",
+	"importance",
+	"runtime",
+	"learner_performance",
+	"learner_performance.regr.rsq",
+	"n_permutations_used",
+	"n_evals",
+	"converged",
+	"n_features",
+	"n_samples",
+	"task_type"
+)
+.prov_cols <- c("provider", "run_id", "xplainfi_version", "xplainfi_sha", "setup_time")
+
+design_cols <- function(dt) {
+	setdiff(names(dt), c("job.id", .result_cols, .prov_cols))
+}
+
+# One row per finished job: job parameters + unpacked algo_* result fields +
+# provenance. Nested list columns (`importance`, `scores`) stay nested; see
+# unnest_importance().
+reduce_registry <- function(reg, reg_path = reg$file.dir) {
 	results <- batchtools::reduceResultsDataTable(reg = reg)
 	if (nrow(results) == 0) {
 		return(data.table::data.table())
 	}
+	res <- data.table::rbindlist(results$result, fill = TRUE)
+	unknown <- setdiff(names(res), .result_cols)
+	if (length(unknown) > 0) {
+		cli::cli_abort("Result field{?s} {.val {unknown}} missing from {.code .result_cols}")
+	}
+	res[, job.id := results$job.id]
 
-	# Unpack the nested per-job importance data.tables. Extraction mirrors the
-	# proven pattern in collect-results.R: result[[1]]$importance is the inner
-	# importance data.table for the (single) matched job.
-	importances <- data.table::rbindlist(
-		lapply(results$job.id, function(id) {
-			imp <- results[job.id == id, result[[1]]$importance]
-			if (is.null(imp)) {
-				return(NULL)
-			}
-			imp[, job.id := id]
-			imp
-		}),
-		fill = TRUE
-	)
-
-	# Per-job scalar runtime (broadcast across that job's feature rows on merge).
-	runtimes <- data.table::rbindlist(
-		lapply(seq_len(nrow(results)), function(i) {
-			r <- results$result[[i]]
-			data.table::data.table(
-				job.id = results$job.id[i],
-				runtime = if (is.null(r$runtime)) NA_real_ else as.numeric(r$runtime)
-			)
-		}),
-		fill = TRUE
-	)
-
+	# getJobPars() lacks repl; it lives only in the job table
 	pars <- batchtools::unwrap(batchtools::getJobPars(reg = reg))
+	pars <- merge(batchtools::getJobTable(reg = reg)[, .(job.id, repl)], pars, by = "job.id")
+	# runtime-lane problems carry n_features/n_samples as params; the design wins
+	res[, setdiff(intersect(names(res), names(pars)), "job.id") := NULL]
 
-	out <- merge(importances, pars, by = "job.id", all.x = TRUE)
-	out <- merge(out, runtimes, by = "job.id", all.x = TRUE)
-
+	out <- merge(pars, res, by = "job.id")
 	prov <- read_provenance(reg_path)
+	if (is.null(prov)) {
+		cli::cli_abort("No provenance.rds in {.path {reg_path}}; registry predates run_id()")
+	}
 	out[, provider := algo_provider(algorithm)]
-	out[, xplainfi_version := if (is.null(prov)) NA_character_ else prov$xplainfi_version]
-	out[, xplainfi_sha := if (is.null(prov)) NA_character_ else prov$xplainfi_sha]
+	out[, (setdiff(.prov_cols, "provider")) := prov[, .SD, .SDcols = setdiff(.prov_cols, "provider")]]
+	# job.id is registry-local; prefix so stacked runs never collide
+	out[, job.id := paste0(run_id, ":", job.id)]
 	out[]
 }
 
-# ---------------------------------------------------------------------------
-# Versioned reduced-table storage
-# ---------------------------------------------------------------------------
-
-# Reduced tables are the durable, version-stamped artifact; registries are
-# treated as disposable scratch. One file per (lane, provider, version).
-reduced_path <- function(lane, provider, version) {
-	fs::path(
-		here::here("results", lane),
-		sprintf("%s-v%s.rds", provider, version)
-	)
+store_dir <- function(lane) {
+	here::here("results", lane)
 }
 
-save_reduced <- function(dt, lane, provider = NULL, version = NULL) {
-	if (is.null(provider)) {
-		provider <- paste(sort(unique(as.character(dt$provider))), collapse = "+")
+# Reduce a registry and write it to the lane's store as <run_id>.rds.
+# Re-collecting the same run overwrites its file (idempotent).
+collect_registry <- function(reg_path, lane) {
+	reg <- batchtools::loadRegistry(reg_path, writeable = FALSE, work.dir = here::here())
+	print(batchtools::getStatus(reg = reg))
+	dt <- reduce_registry(reg, reg_path)
+	if (nrow(dt) == 0) {
+		cli::cli_abort("No finished jobs in {.path {reg_path}}")
 	}
-	if (is.null(version)) {
-		version <- as.character(dt$xplainfi_version[1])
-	}
-	path <- reduced_path(lane, provider, version)
-	fs::dir_create(fs::path_dir(path))
+	path <- fs::path(store_dir(lane), dt$run_id[1], ext = "rds")
+	fs::dir_create(store_dir(lane))
 	saveRDS(dt, path)
-	cli::cli_alert_success("Saved reduced results to {.path {fs::path_rel(path)}}")
-	path
+	cli::cli_alert_success("{nrow(dt)} jobs -> {.path {fs::path_rel(path)}}")
+	invisible(dt)
 }
 
-load_reduced <- function(lane, provider, version) {
-	path <- reduced_path(lane, provider, version)
-	if (!fs::file_exists(path)) {
-		cli::cli_abort("No reduced results at {.path {fs::path_rel(path)}}")
-	}
-	readRDS(path)
-}
-
-# Newest reduced table for a provider (by file mtime), or NULL if none exist.
-# Use this to pull the "frozen" reference results to compare a fresh xplainfi run
-# against, without needing to know their exact version string.
-latest_reduced <- function(lane, provider) {
-	dir <- here::here("results", lane)
-	files <- list.files(
-		dir,
-		pattern = sprintf("^%s-v.*\\.rds$", provider),
-		full.names = TRUE
-	)
+# Full history: every run in the store, stacked.
+load_results <- function(lane) {
+	files <- list.files(store_dir(lane), pattern = "\\.rds$", full.names = TRUE)
 	if (length(files) == 0) {
-		return(NULL)
+		cli::cli_abort("No results in {.path {fs::path_rel(store_dir(lane))}}")
 	}
-	info <- fs::file_info(files)
-	readRDS(files[which.max(info$modification_time)])
+	data.table::rbindlist(lapply(files, readRDS), fill = TRUE, use.names = TRUE)
 }
 
-# Stack a freshly-collected xplainfi table with a frozen reference table (or any
-# set of reduced tables) into one long table for analysis. NULLs are dropped.
-#
-# Rows align because instances are synchronised across registries by the
-# batchtools problem seed (problem.seed + repl - 1), independent of job.id. For
-# *paired* comparisons (e.g. bias of a method vs its reference on the same
-# instance) join on the semantic key:
-#   c("problem", "learner_type", "sampler", "feature", "repl", <problem params>)
-# NOT on job.id, which is registry-local.
-combine_reduced <- function(...) {
-	tables <- Filter(function(x) !is.null(x) && nrow(x) > 0, list(...))
-	if (length(tables) == 0) {
-		return(data.table::data.table())
+# Newest run wins per job design. `pin` overrides that for chosen algorithms:
+# c(MarginalSAGE = "1.2.0.9000-7161a93") keeps only that run's rows for it.
+latest_results <- function(lane, pin = NULL) {
+	dt <- load_results(lane)
+	for (algo in names(pin)) {
+		dt <- dt[algorithm != algo | run_id == pin[[algo]]]
 	}
-	data.table::rbindlist(tables, fill = TRUE, use.names = TRUE)
+	data.table::setorder(dt, -setup_time)
+	dt[!duplicated(dt, by = design_cols(dt))]
+}
+
+# Long form: one row per feature, design + provenance columns broadcast.
+unnest_importance <- function(dt) {
+	cols <- setdiff(names(dt), c("importance", "scores"))
+	dt[, importance[[1]], by = cols]
 }

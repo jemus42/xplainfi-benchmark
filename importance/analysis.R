@@ -2,48 +2,10 @@ library(data.table)
 library(dplyr)
 library(tidyr)
 library(ggplot2)
-library(batchtools)
-source(here::here("R", "plotting.R"))
+source(here::here("setup-common.R")) # all R/ helpers via source_r()
 
-file_results <- fs::path(here::here("results", "importance"), "results", ext = "rds")
-file_importance <- fs::path(here::here("results", "importance"), "importances", ext = "rds")
-file_job_pars <- fs::path(here::here("results", "importance"), "jobs", ext = "rds")
-
-# Aggregate and store results file if not available
-if (!fs::file_exists(file_results)) {
-	# Loading registry with warnings suppressed which are due to file paths changing between cluster/workstation/etc
-	reg <- suppressWarnings(loadRegistry(
-		"registries/importance/xplainfi-0.2.1/",
-		writeable = FALSE,
-		work.dir = here::here()
-	))
-	tab <- unwrap(getJobTable())
-	saveRDS(tab, file_job_pars)
-
-	# Subset to configurations for paper
-	tab <- tab[
-		(is.na(sage_n_samples) | sage_n_samples == 100) &
-			(is.na(n_permutations) | n_permutations == 100) &
-			(is.na(sampler) | sampler != "arf") &
-			repl <= 25
-	]
-	results <- reduceResultsDataTable(ids = findDone(tab))
-	fs::dir_create(here::here("results", "importance"))
-	saveRDS(results, file_results)
-}
-
-# I should have used targets.
-if (!fs::file_exists(file_importance)) {
-	importances <- clean_results_importance(
-		results = readRDS(file_results),
-		job_pars = readRDS(file_job_pars)
-	)
-	# saveRDS(importances, file_importance)
-	# Don't store the individual scores, not very useful after all and bloat file size (relevant for RJournal submission)
-	saveRDS(copy(importances)[, scores := NULL], file_importance)
-}
-
-importances <- readRDS(file_importance)
+# Newest run per job design across all collected registries (R/provenance.R)
+importances <- clean_results_importance(latest_results("importance"))
 
 # https://coolors.co/1e3888-ef476f-f5e663-ffad69-9c3848
 pal_package <- c(

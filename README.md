@@ -18,9 +18,10 @@ packages).
   implementations (external, for validation). Which is which is derived from the
   algorithm name by convention — reference impls end in `_iml` / `_vip` / `_fippy` /
   `_sage`; everything else is xplainfi.
-- **Versioned, decoupled results.** Registries and reduced result tables are namespaced
-  by xplainfi version, so results for different versions are retained side by side and
-  xplainfi can be re-benchmarked *without* re-running the reference implementations. See
+- **Versioned, decoupled results.** Registries and result files are keyed by an
+  automatic run id (xplainfi version + git SHA), so results for different versions are
+  retained side by side and xplainfi can be re-benchmarked *without* re-running the
+  reference implementations. See
   [Versioning and selective reruns](#versioning-and-selective-reruns).
 
 ## Structure
@@ -55,8 +56,8 @@ packages).
 ├── batchtools.conf.R    # Cluster configuration (gitignored)
 ├── rproject.toml / rv.lock   # R dependencies (managed by `rv`)
 ├── pyproject.toml / uv.lock  # Python dependencies (managed by `uv`)
-├── registries/          # Batchtools registries, namespaced by xplainfi version (scratch)
-└── results/             # Versioned reduced result tables (importance/, runtime/)
+├── registries/          # Batchtools registries, one per run id (scratch)
+└── results/             # Result store, one file per collected run (importance/, runtime/)
 ```
 
 Agent-facing project notes live in `.claude/CLAUDE.md`.
@@ -131,27 +132,30 @@ Two environment variables control this:
   the algorithm name by convention: reference implementations end in `_iml` /
   `_vip` / `_fippy` / `_sage`; everything else is xplainfi. Adding a new method
   (e.g. a kernel SAGE estimator) therefore needs no extra bookkeeping.
-- **`XPLAINFI_BENCH_VERSION`** — override the version segment of the registry path.
-  Defaults to the installed `packageVersion("xplainfi")`. Set it to collect or
-  inspect a historical registry.
+- **`XPLAINFI_BENCH_RUN`** — optional label appended to the run id, for a deliberate
+  second run on identical code (e.g. a grid experiment).
 
-The registry lives at `registries/<lane>/xplainfi-<version>/`, and a
-`provenance.rds` (xplainfi version + resolved git SHA from `rv.lock`) is written
-into it. `collect-results.R` stamps every result row with `provider`,
-`xplainfi_version`, and `xplainfi_sha`, then saves a durable reduced table per
-provider under `results/<lane>/<provider>-v<version>.rds`. **Treat registries as
-disposable scratch; the reduced tables are the versioned artifact.**
+The run id is `<packageVersion>-<sha7>` (git source in `rv.lock`) or `<version>-cran`,
+computed by `run_id()` — nothing to track by hand. The registry lives at
+`registries/<lane>/<run_id>/`; re-running setup on the same code resumes it. A
+`provenance.rds` (run id, version, SHA, setup time) is written into it.
+`collect-results.R` reduces the registry to one per-job row (job parameters + result
+fields + provenance) and writes `results/<lane>/<run_id>.rds`. `load_results(lane)`
+stacks every file into the full history; `latest_results(lane)` keeps the newest run per
+job design, so a re-run of one algorithm replaces exactly its rows and reference rows
+survive from older runs. **Treat registries as disposable scratch; `results/` is the
+versioned artifact.**
 
 Typical workflow after an xplainfi version bump — re-run only xplainfi and
-compare against the frozen reference results:
+compare against the reference results already in the store:
 
 ```sh
 # One-time (or when the reference stack changes): full run, all providers
 Rscript -e 'source("importance/setup-batchtools.R")'   # then run + collect
 
-# After bumping xplainfi: re-run xplainfi only, reuse frozen reference results
+# After bumping xplainfi: re-run xplainfi only, reference results stay in the store
 XPLAINFI_BENCH_PROVIDERS=xplainfi Rscript -e 'source("importance/setup-batchtools.R")'
-# run-experiment.R, then collect-results.R combines fresh xplainfi + frozen reference
+# run-experiment.R, then collect-results.R appends the run to results/importance/
 ```
 
 Instances line up across separate registries because batchtools seeds each
@@ -206,11 +210,10 @@ comparison across methods using identical models.
 
 ## Expected Outputs
 
-`collect-results.R` reduces a registry into a long, provenance-stamped table (one row
-per feature per job, carrying `provider` / `xplainfi_version` / `xplainfi_sha`) and saves
-it under `results/<lane>/<provider>-v<version>.rds`. These reduced tables are the durable,
-comparable artifact; `analysis.R` and `shiny.R` consume them to produce figures and the
-interactive explorer.
+`collect-results.R` reduces a registry into a per-job, provenance-stamped table and
+writes it to `results/<lane>/<run_id>.rds`. `analysis.R` and `shiny.R` read the store via
+`latest_results(lane)` (newest run per job design across all files) to produce figures
+and the interactive explorer; `unnest_importance()` gives the per-feature long form.
 
 ## Reproducibility
 

@@ -19,36 +19,50 @@ reference implementations, on two axes: **results** (correctness) and **runtime*
   `setup-common.R` instead of listing individual `R/` files; a new helper in `R/` is
   picked up automatically. Registry workers `source=` all of `R/` + the lane config the
   same way, since batchtools serializes only the registered fn, not its helpers.
-- `registries/<lane>/xplainfi-<version>/` — batchtools registries (gitignored, scratch).
-- `results/<lane>/` — durable reduced tables (tracked).
+- `registries/<lane>/<run_id>/` — batchtools registries (gitignored, scratch).
+- `results/<lane>/<run_id>.rds` — result store, one file per collected run (tracked).
 - Deps via `Makefile`: `make setup` = `rv sync` (R) + `uv sync --frozen` (Python
   `.venv`, one shared env, not per-job) + `torch::install_torch()` (libtorch for
   mlr3torch). `make check` reports sync status of all three without installing —
   run before submitting. Individual targets: `r-deps`, `py-deps`, `torch`.
 - Format R with `air format` (tabs, width 100). Files end with a newline.
 
-## Providers and versioning
+## Providers, run ids and the result store
 
 - **Provider is derived from the algorithm name by convention** (`R/provenance.R`):
   reference impls end in `_iml` / `_vip` / `_fippy` / `_sage`; everything else is
   xplainfi. Adding a method (e.g. a kernel SAGE estimator) needs no bookkeeping.
 - `XPLAINFI_BENCH_PROVIDERS` (default `all`; e.g. `xplainfi`) — which algorithms get
-  registered/run. `XPLAINFI_BENCH_VERSION` (default installed `packageVersion`) —
-  the registry version segment. `reg_path = registries/<lane>/xplainfi-<version>/`.
-- Each registry stores `provenance.rds` (xplainfi version + git SHA from `rv.lock`).
-  `collect-results.R` stamps every row with `provider` / `xplainfi_version` /
-  `xplainfi_sha` and saves `results/<lane>/<provider>-v<version>.rds`.
-  **Registries are disposable scratch; the reduced tables are the versioned artifact.**
+  registered/run.
+- **`run_id()`** = `<packageVersion>-<sha7>` (git source in `rv.lock`) or
+  `<version>-cran`. Automatic, nothing to track by hand. `reg_path =
+  registries/<lane>/<run_id>/`; same code → same registry (resume). A deliberate
+  second run on identical code: `XPLAINFI_BENCH_RUN=<label>` appends `-<label>`.
+  Each registry stores `provenance.rds` (run_id, version, SHA, setup_time).
+- **Result store**: `collect-results.R` → `collect_registry()` → one per-job file
+  `results/<lane>/<run_id>.rds` (job params + unpacked `algo_*` result fields +
+  provenance; `importance`/`scores` stay nested, `unnest_importance()` for long form).
+  Re-collecting a run overwrites its file. `load_results(lane)` stacks all files (full
+  history); `latest_results(lane)` keeps the newest run per job design (`pin =
+  c(Algo = "<run_id>")` to override per algorithm). Analysis/shiny read the store,
+  never a registry. **Registries are disposable scratch; `results/` is tracked.**
+- Design key = every column that is not `job.id`, a result field (`.result_cols`) or
+  provenance. A new field in an `algo_*` return list must be added to `.result_cols`
+  or `reduce_registry()` aborts (else it would silently become part of the key).
+- Existing registries from before `run_id()` (no `run_id` in provenance) are not
+  collectable — discard them.
 
 ## Decoupled reruns and cross-version comparison
 
 - Instances are **seed-synchronised across registries** by the batchtools problem
   seed (`problem.seed + repl - 1`, independent of `job.id`): the same
   `(problem, parameters, replication)` yields the identical dataset regardless of
-  which algorithms are present. So xplainfi can be re-run alone and still compared
-  against frozen reference results.
+  which algorithms are present. So a single algorithm can be re-run alone; in
+  `latest_results()` it replaces exactly its own rows, reference rows survive from
+  older runs — no "frozen reference" special case.
 - Paired-comparison join key: `c(problem, algorithm, learner_type, sampler, feature,
-  repl)` + problem params. **Never join on `job.id`** (registry-local).
+  repl)` + problem params. **Never join on `job.id`** (store prefixes it with run_id,
+  so it is unique but still meaningless across runs).
 - Invariant: keep problem defs, design grids, `repls`, and `seed` unchanged across
   versions you compare. Adding problems/params is safe; changing a DGP's generator
   invalidates the join.
@@ -60,19 +74,14 @@ reference implementations, on two axes: **results** (correctness) and **runtime*
 2. Re-run xplainfi only — `XPLAINFI_BENCH_PROVIDERS=xplainfi` → `setup-batchtools.R`
    → `run-experiment.R`, for the `importance` (correctness) and
    `runtime` (speed) lanes. Reference impls are not recomputed.
-3. `collect-results.R` → writes `xplainfi-v<newversion>.rds`, auto-combines with the
-   frozen `reference-v<oldversion>.rds` via `latest_reduced()`.
-4. Compare old vs new: `load_reduced(lane, "xplainfi", <old|new>)`, `merge` on the
+3. `collect-results.R` → `results/<lane>/<new run_id>.rds`.
+4. Compare old vs new: `dt <- load_results(lane)`, split by `run_id`, `merge` on the
    paired key. Correctness is **statistical** (sign agreement, CI overlap, importance
    rank correlation) — bitwise equality only for deterministic methods (LOCO), since
    changed code consumes internal RNG differently. Speed = `runtime_new / runtime_old`
    per `(algorithm, n_samples, n_features, ...)`.
 5. If good: release to CRAN, pin `rproject.toml` to the tag, commit `rv.lock` + the
-   reduced tables so the comparison is reproducible.
-- If the old run predates provenance (rows stamp `vNA`), regenerate from the on-disk
-  registry (provenance is read per-registry, so version is correct regardless of what
-  is installed):
-  `XPLAINFI_BENCH_VERSION=<old> Rscript -e 'source("importance/config.R"); source("R/provenance.R"); reg <- batchtools::loadRegistry(conf$reg_path, work.dir=here::here()); save_reduced(reduce_importances(reg, conf$reg_path), "importance", "xplainfi", "<old>")'`
+   new store file so the comparison is reproducible.
 
 ## Submission (`run-experiment.R` + `R/submit-helpers.R`)
 

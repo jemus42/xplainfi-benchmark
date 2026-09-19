@@ -7,13 +7,9 @@ library(ggplot2)
 library(bslib)
 
 # Load data and helper functions
-source(here::here("R", "plotting.R"))
+source(here::here("setup-common.R"))
 
-file_importance <- fs::path(here::here("results", "importance"), "importances", ext = "rds")
-if (!fs::file_exists(file_importance)) {
-	stop("Run importance/analysis.R first to generate importances.rds")
-}
-importances <- readRDS(file_importance)
+importances <- clean_results_importance(latest_results("importance"))
 
 
 # UI -------------------------------------------------------------------------

@@ -7,14 +7,9 @@ library(ggplot2)
 library(bslib)
 
 # Load data and helper functions
-source(here::here("R", "plotting.R"))
+source(here::here("setup-common.R"))
 
-file_runtime <- fs::path(here::here("results", "runtime"), "runtime", ext = "rds")
-
-if (!fs::file_exists(file_runtime)) {
-	stop("Run runtime/analysis.R first to generate runtime.rds")
-}
-runtimes <- readRDS(file_runtime)
+runtimes <- clean_results_runtime(latest_results("runtime"))
 
 # UI -------------------------------------------------------------------------
 

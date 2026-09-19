@@ -2,51 +2,10 @@ library(data.table)
 library(dplyr)
 library(tidyr)
 library(ggplot2)
-library(batchtools)
-source(here::here("R", "plotting.R"))
+source(here::here("setup-common.R")) # all R/ helpers via source_r()
 
-file_results <- fs::path(here::here("results", "runtime"), "results", ext = "rds")
-file_runtime <- fs::path(here::here("results", "runtime"), "runtime", ext = "rds")
-file_job_pars <- fs::path(here::here("results", "runtime"), "jobs", ext = "rds")
-
-# Aggregate and store results file if not available
-if (!fs::file_exists(file_results)) {
-	# Loading registry with warnings suppressed which are due to file paths changing between cluster/workstation/etc
-	reg <- suppressWarnings(loadRegistry(
-		"registries/runtime/xplainfi-0.2.1/",
-		writeable = FALSE,
-		work.dir = here::here()
-	))
-	tab <- unwrap(getJobTable())
-	saveRDS(tab, file_job_pars)
-	# Subset to configurations for paper
-	tab <- tab[
-		repl <= 25 &
-			n_samples < 10000 &
-			learner_type == "linear" &
-			(sage_n_samples < 200 | n_repeats < 100) &
-			# (is.na(sampler) | sampler %in% c("gaussian", "simple")) &
-			n_features < 50
-	]
-	results <- reduceResultsDataTable(ids = findDone(tab))
-	fs::dir_create(here::here("results", "runtime"))
-	saveRDS(results, file_results)
-}
-
-
-tab[, .N, by = learner_type]
-tab[, .N, by = sampler]
-
-# I should have used targets.
-if (!fs::file_exists(file_runtime)) {
-	runtimes <- clean_results_runtime(
-		results = readRDS(file_results),
-		job_pars = readRDS(file_job_pars)
-	)
-	saveRDS(runtimes, file_runtime)
-}
-
-runtimes <- readRDS(file_runtime)
+# Newest run per job design across all collected registries (R/provenance.R)
+runtimes <- clean_results_runtime(latest_results("runtime"))
 
 
 table(runtimes$algorithm)
