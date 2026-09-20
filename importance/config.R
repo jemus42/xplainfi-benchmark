@@ -18,7 +18,9 @@ conf <- list(
 	reg_path = here::here("registries", "importance", run_id()),
 	providers = providers,
 	seed = 2025,
-	repls = 50,
+	# 20 to start; bumping later and re-sourcing setup-batchtools.R on the same
+	# run_id only adds the new repls (instances are seeded by repl, jobs are deduped)
+	repls = 20,
 	# Samples to generate
 	n_samples = 5000,
 	# Affects correlation task
@@ -40,9 +42,6 @@ conf <- list(
 	# Types of learners to use for each method, uses create_learner helper
 	learner_types = c("linear", "rf", "mlp", "boosting"),
 	# Conditional samplers for CFI and ConditionalSAGE
-	samplers = c(
-		"arf",
-		"gaussian",
-		"knn"
-	)
+	# All four: ctree/knn need validation here in particular
+	samplers = c("arf", "gaussian", "knn", "ctree")
 )

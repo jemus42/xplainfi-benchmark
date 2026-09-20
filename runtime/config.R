@@ -18,7 +18,7 @@ conf <- list(
 	reg_path = here::here("registries", "runtime", run_id()),
 	providers = providers,
 	seed = 2025,
-	repls = 50,
+	repls = 20, # see importance/config.R: cheap to raise later on the same run_id
 	# Samples to generate
 	n_samples = c(100, 250, 1000, 5000, 10000),
 	# Only one task with variable number of features

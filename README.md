@@ -183,8 +183,8 @@ defaults:
   `1 + n_permutations · p` for permutation)
 - **Exact SAGE**: `estimator = "exact"`, no budget; runtime lane only for p ≤ 12
 - **sage_n_samples** (Monte-Carlo background size): 100
-- **Samplers** (CFI/ConditionalSAGE): arf, gaussian, knn
-- **Replications**: 50
+- **Samplers** (CFI/ConditionalSAGE): arf, gaussian, knn, ctree
+- **Replications**: 20 — raising it later and re-running setup on the same run id appends only the new repls
 - **Random seed**: 2025
 
 The **runtime** lane (`runtime/config.R`) instead sweeps *scale*: `n_samples` ∈

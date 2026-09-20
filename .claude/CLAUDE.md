@@ -96,10 +96,16 @@ reference implementations, on two axes: **results** (correctness) and **runtime*
 - **QoS is not set** — the Slurm template derives it from `walltime`. Resources
   carry only `walltime` (per tier) + `memory`.
 - **Estimates** (`R/estimate.R`): `eta.R` runs `write_estimates()` → `eta-<lane>.rds`
-  (runtime only; batchtools memory estimation was dropped — memory comes from the
-  external `slurm-memcheck` utility, materialised as `mem-<lane>.rds` if used).
+  (runtime, from finished jobs). Memory is **not** measurable from accounting
+  (`slurm-memcheck` sees only the chunk max, an OOM hides the culprit) — it comes from
+  `memory_model()`, a closed form calibrated by single-job peak-RSS probes;
+  `write_memory_model("<lane>")` → `mem-<lane>.rds`, no finished jobs needed.
   `run-experiment.R` reads both via `read_estimates()`. Both files are gitignored
   scratch. Missing runtime → chunk by job count; missing memory → `mem_default`.
+- **SAGE memory is quadratic in p**: permutation/exact estimator ≈ `7.2e-6 · n ·
+  sage_n_samples · p²` MB (36 GB at n=1e4, p=50, sn=200; `batch_size` does *not* cap
+  it — xplainfi expands all p coalitions of a permutation before batching, upstream
+  issue). Kernel estimator is ~1.6 GB at the same cell.
 - **OOM recovery**: sourcing `run-experiment.R` resubmits *everything* outstanding
   (`todo()` = expired + never-run) with expired jobs' memory doubled via
   `escalate_memory()` (reads the last request from the registry, so repeated
