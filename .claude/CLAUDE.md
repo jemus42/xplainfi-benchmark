@@ -136,7 +136,14 @@ reference implementations, on two axes: **results** (correctness) and **runtime*
   there). New files under `docs/` are silently ignored — `git add -f` them.
 - SAGE `estimator` (permutation / kernel / exact) is a **design column**, never a name
   segment: per-estimator `CJ()` blocks `rbind(fill = TRUE)`-ed, NA budget args dropped
-  by `sage_estimator_args()`. Kernel is marginal-only upstream. `MarginalSAGE_sage`
-  (external `sage` pkg) takes the same `estimator` column; its `n_permutations` /
-  `n_coalitions` count sampled test rows, not test-set passes — budgets are not
-  cost-equivalent to xplainfi's, `$budget$n_evals` is the comparable count there.
+  by `sage_estimator_args()`. Kernel runs for both `MarginalSAGE` and `ConditionalSAGE`
+  (all samplers, via `ConditionalSampler$sample_masked()`).
+- Kernel draws evaluate **one test row** each, in xplainfi and in `MarginalSAGE_sage`
+  alike, so `n_coalitions` means the same thing for both. Permutation evaluates the
+  whole test set per coalition, so budgets are not comparable across estimators:
+  `n_rows` (model rows predicted, from `$budget`) is the cost unit to compare. The
+  `sage` reference reports no budget fields.
+- Ground truth for SAGE is `estimator = "exact"` (p <= 12). Judge estimators on problems
+  whose SAGE game is non-additive (friedman1, ewald, interactions, bike_sharing):
+  on additive games (linear or nonlinear-additive f with independent features) every
+  estimator converges trivially and nothing is learned about the estimators.

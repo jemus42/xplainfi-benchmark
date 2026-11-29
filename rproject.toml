@@ -17,10 +17,11 @@ repositories = [
 # {name = "dplyr", repository = "CRAN"},
 # {name = "dplyr", git = "https://github.com/tidyverse/dplyr.git", tag = "v1.1.4"},
 dependencies = [
-  { name = "xplainfi", git = "https://github.com/mlr-org/xplainfi", branch = "main" },
+  { name = "xplainfi", git = "https://github.com/mlr-org/xplainfi", branch = "cksage" },
   { name = "arf", git = "https://github.com/bips-hb/arf", branch = "main" },
   "mlbench",
   "partykit",
+  "FNN",                                                                             # ConditionalKNNSampler (Suggests of xplainfi)
   "mlr3",
   "mlr3data",
   "ranger",

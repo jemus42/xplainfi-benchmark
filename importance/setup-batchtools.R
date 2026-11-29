@@ -179,7 +179,7 @@ algo_designs <- list(
 		fill = TRUE
 	),
 
-	# ConditionalSAGE (with samplers); no kernel estimator upstream yet
+	# ConditionalSAGE (with samplers)
 	ConditionalSAGE = rbind(
 		CJ(
 			estimator = "permutation",
@@ -187,6 +187,13 @@ algo_designs <- list(
 			n_permutations = conf$n_permutations,
 			early_stopping = conf$sage_early_stopping,
 			min_permutations = conf$min_permutations,
+			sampler = conf$samplers
+		),
+		CJ(
+			estimator = "kernel",
+			sage_n_samples = conf$sage_n_samples,
+			n_coalitions = conf$n_coalitions,
+			early_stopping = conf$sage_early_stopping,
 			sampler = conf$samplers
 		),
 		CJ(estimator = "exact", sage_n_samples = conf$sage_n_samples, sampler = conf$samplers),

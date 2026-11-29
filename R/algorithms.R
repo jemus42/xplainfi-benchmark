@@ -202,12 +202,14 @@ sage_estimator_args <- function(
 }
 
 # $budget reports effort in the estimator's own unit (permutations / coalition
-# draws / 2^p); n_evals is the cross-estimator comparable count.
+# draws / 2^p). n_rows (model rows predicted) is the cross-estimator comparable
+# cost: a kernel draw evaluates one test row, a permutation coalition the whole test set.
 sage_budget <- function(method) {
 	b <- method$budget
 	data.table::data.table(
 		budget_used = b$used,
 		n_evals = b$n_evals,
+		n_rows = b$n_rows,
 		converged = b$converged
 	)
 }

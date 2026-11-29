@@ -4,6 +4,13 @@ version = 2
 r_version = "4.6"
 
 [[packages]]
+name = "FNN"
+version = "1.1.4.1"
+source = { repository = "https://cloud.r-project.org/" }
+force_source = false
+dependencies = []
+
+[[packages]]
 name = "Formula"
 version = "1.2-6"
 source = { repository = "https://cloud.r-project.org/" }
@@ -92,8 +99,8 @@ dependencies = []
 
 [[packages]]
 name = "arf"
-version = "0.2.5"
-source = { git = "https://github.com/bips-hb/arf", sha = "1c23ef28eb52fd7c4a34becbb057c1507c5deb66", branch = "main" }
+version = "0.2.5.9000"
+source = { git = "https://github.com/bips-hb/arf", sha = "04105443073febc51e5c339e53de775fa911c6c7", branch = "main" }
 force_source = true
 dependencies = [
     "data.table",
@@ -1521,7 +1528,7 @@ dependencies = [
 [[packages]]
 name = "xplainfi"
 version = "1.2.0.9000"
-source = { git = "https://github.com/mlr-org/xplainfi", sha = "7161a93bc0eddb48bfb7d47d546cedc21171bddb", branch = "main" }
+source = { git = "https://github.com/mlr-org/xplainfi", sha = "ccb69b4546552e372e89de746ff4cabfa5a34cc7", branch = "cksage" }
 force_source = true
 dependencies = [
     "checkmate",
