@@ -240,9 +240,10 @@ compact_value_function <- function(vf, features) {
 
 # Share of the value function that no additive game explains. The Shapley values are the
 # Shapley-kernel weighted least-squares additive fit to v(S) (Lundberg & Lee 2017), so the
-# weighted residual of that fit measures non-additivity: 0 for an additive game, on which
-# every SAGE estimator is trivially exact. Interior coalitions only; the empty and full
-# coalitions are constraints of the fit, not observations.
+# weighted residual of that fit measures non-additivity: 0 for an additive game. Interior
+# coalitions only; the empty and full coalitions are constraints of the fit, which has no
+# free intercept, so the residual is scaled by the weighted energy of v itself rather than
+# its variance (a saturating, redundancy-heavy game is fit worse than by a constant).
 game_nonadditivity <- function(vf, importance, features) {
 	p <- length(features)
 	bits <- bitwShiftL(1L, seq_along(features) - 1L)
@@ -250,7 +251,5 @@ game_nonadditivity <- function(vf, importance, features) {
 	vf <- vf[size > 0L & size < p]
 	fitted <- vapply(vf$mask, function(m) sum(phi[bitwAnd(m, bits) > 0L]), numeric(1))
 	w <- (p - 1) / (choose(p, vf$size) * vf$size * (p - vf$size))
-	ss_res <- sum(w * (vf$value - fitted)^2)
-	ss_tot <- sum(w * (vf$value - stats::weighted.mean(vf$value, w))^2)
-	ss_res / ss_tot
+	sum(w * (vf$value - fitted)^2) / sum(w * vf$value^2)
 }
