@@ -20,6 +20,45 @@ prob_friedman1 <- function(
 	)
 }
 
+# Problem: SAGE stress test with tunable non-additivity and correlation.
+# Toeplitz-correlated X (cor(x_i, x_j) = correlation^|i - j|), an additive part, and
+# `interaction` times a block of unit-variance (at correlation = 0) interactions:
+# a pairwise product of strong main effects (x1 x2), one of weaker ones (x3 x5), and
+# a three-way product whose x8 has no main effect at all. x9, x10 are null features.
+# interaction = 0 is a linear additive game (trivial for every SAGE estimator); the
+# additive part has variance ~2.9 at correlation = 0, so interaction = 1 puts roughly
+# equal variance on both. p = 10 keeps the exact estimator available as the referee.
+prob_sage_stress <- function(
+	data = NULL,
+	job = NULL,
+	n_samples = 100,
+	learner_type = "rf",
+	resampling_type = "holdout",
+	correlation = 0.5,
+	interaction = 1,
+	...
+) {
+	p <- 10L
+	x <- mvtnorm::rmvnorm(n_samples, sigma = stats::toeplitz(correlation^(0:(p - 1L))))
+	colnames(x) <- paste0("x", seq_len(p))
+	beta <- c(1, 1, 0.5, 0.5, 0.5, 0.25, 0.25, 0, 0, 0)
+	f_int <- x[, 1] * x[, 2] + x[, 3] * x[, 5] + x[, 6] * x[, 7] * x[, 8]
+	y <- as.numeric(x %*% beta + interaction * f_int + stats::rnorm(n_samples, sd = 0.5))
+	task <- as_task_regr(data.table::data.table(y = y, x), target = "y", id = "sage_stress")
+
+	create_problem_instance(
+		task = task,
+		job = job,
+		learner_type = learner_type,
+		resampling_type = resampling_type,
+		problem_name = "sage_stress",
+		conditioning_set = NULL,
+		correlation = correlation,
+		interaction = interaction,
+		...
+	)
+}
+
 # Problem: Peak regression task
 prob_peak <- function(
 	data = NULL,
