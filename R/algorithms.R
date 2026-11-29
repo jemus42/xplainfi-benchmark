@@ -1093,3 +1093,116 @@ algo_MarginalSAGE_sage <- function(
 		task_type = instance$task_type
 	)
 }
+
+# ============================================================================
+# SAGECalibration - kernel (and permutation) SAGE against the exact estimator
+# ============================================================================
+
+# One job is one fixed SAGE game: a single fitted model, test set, and marginal
+# reference subsample (or conditional sampler), decomposed by the exact estimator
+# and by `n_runs` independent kernel and permutation runs at the full budget without
+# early stopping. Each run keeps its full convergence history, so any early-stopping
+# rule (threshold, ceiling) can be replayed offline from the same jobs.
+algo_SAGECalibration <- function(
+	data = NULL,
+	job = NULL,
+	instance,
+	sage_type = "marginal",
+	sampler = NA_character_,
+	sage_n_samples = 100,
+	kernel_max = 32768,
+	permutation_max = 64,
+	n_runs = 10,
+	n_trees = 100,
+	batch_size = 10000
+) {
+	task <- instance$task
+	learner <- create_learner(
+		learner_type = instance$learner_type,
+		n_trees = n_trees,
+		task_type = instance$task_type,
+		task = task
+	)
+	# Pretrained, so every estimator decomposes the same model.
+	learner$train(task, row_ids = instance$resampling$train_set(1))
+	sampler_obj <- if (sage_type == "conditional") create_sampler(sampler, task)
+
+	seeds <- sample.int(.Machine$integer.max, 4L + 2L * n_runs)
+	make <- function(..., reference_seed = seeds[1L]) {
+		# MarginalSAGE draws its reference subsample at construction: the same seed before
+		# every constructor makes all estimators share it, i.e. target the same game.
+		set.seed(reference_seed)
+		args <- list(
+			task = task,
+			learner = learner,
+			measure = instance$measure,
+			resampling = instance$resampling,
+			n_samples = sage_n_samples,
+			batch_size = batch_size,
+			...
+		)
+		if (sage_type == "marginal") {
+			do.call(MarginalSAGE$new, args)
+		} else {
+			do.call(ConditionalSAGE$new, c(args, list(sampler = sampler_obj)))
+		}
+	}
+	timed <- function(method, seed) {
+		# Construct first: make() re-seeds for the shared reference sample, which would
+		# otherwise run after set.seed(seed) and give every run the same stream.
+		force(method)
+		set.seed(seed)
+		t <- system.time(method$compute())[["elapsed"]]
+		list(method = method, time = t)
+	}
+
+	# The conditional value function carries sampler noise, so its referee is the mean
+	# of two exact runs, and their disagreement is kept as the referee's own error.
+	n_exact <- if (sage_type == "marginal") 1L else 2L
+	exact_runs <- lapply(seq_len(n_exact), function(i) {
+		timed(make(estimator = "exact"), seeds[1L + i])
+	})
+	exact_imp <- rbindlist(lapply(exact_runs, function(r) r$method$importance()), idcol = "rep")
+	referee <- exact_imp[,
+		.(importance = mean(importance), referee_se = if (.N > 1L) sd(importance) / sqrt(.N) else 0),
+		by = feature
+	]
+	first <- exact_runs[[1L]]$method
+	vf <- compact_value_function(first$value_function(), first$features)
+	# The marginal game depends on the reference subsample, an error source no SE reports:
+	# the same game under a second reference subsample measures it.
+	alt_reference <- if (sage_type == "marginal") {
+		timed(make(estimator = "exact", reference_seed = seeds[4L]), seeds[4L])$method$importance()
+	}
+
+	history_runs <- function(estimator, budget_arg, budget, seed_offset) {
+		runs <- lapply(seq_len(n_runs), function(r) {
+			args <- list(estimator = estimator, early_stopping = FALSE)
+			args[[budget_arg]] <- budget
+			res <- timed(do.call(make, args), seeds[seed_offset + r])
+			res$method$convergence_history[, `:=`(run = r, time = res$time)]
+		})
+		rbindlist(runs)
+	}
+
+	data.table::data.table(
+		exact = list(referee),
+		value_function = list(vf),
+		nonadditivity = game_nonadditivity(vf, first$importance(), first$features),
+		exact_time = sum(vapply(exact_runs, `[[`, numeric(1), "time")),
+		exact_alt_reference = list(alt_reference),
+		kernel_history = list(history_runs("kernel", "n_coalitions", kernel_max, 4L)),
+		permutation_history = list(history_runs(
+			"permutation",
+			"n_permutations",
+			permutation_max,
+			4L + n_runs
+		)),
+		learner_performance = learner$predict(task, row_ids = instance$resampling$test_set(1))$score(
+			instance$measure_eval
+		),
+		n_features = instance$n_features,
+		n_samples = instance$n_samples,
+		task_type = instance$task_type
+	)
+}

@@ -8,6 +8,13 @@ reference implementations, on two axes: **results** (correctness) and **runtime*
 - Two parallel lanes, `importance/` and `runtime/`, each with the same scripts:
   `config.R`, `setup-batchtools.R`, `run-experiment.R`, `collect-results.R`,
   `analysis.R`, `eta.R`, `shiny.R`.
+- `calibration/` is a third, xplainfi-only lane for SAGE estimator calibration
+  (`algo_SAGECalibration`): each job is one fixed game (pretrained model, shared
+  marginal reference sample or conditional sampler) with an exact referee and repeated
+  full-budget kernel/permutation runs. Runs are never early-stopped; `analysis.R`
+  replays stopping rules from the stored convergence histories. `prob_sage_stress`
+  dials correlation and interaction strength; `game_nonadditivity()` measures how far
+  each game is from additive (0 = every estimator is trivially exact).
 - `R/` shared: `helpers.R`, `helpers-python.R` (fippy/reticulate), `problems.R`
   (DGP generators `prob_*`), `algorithms.R` (`algo_*` fns), `submit-helpers.R`
   (job grouping/chunking, sourced by `run-experiment.R`), `estimate.R`
