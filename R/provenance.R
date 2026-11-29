@@ -144,6 +144,7 @@ read_provenance <- function(reg_path) {
 	"budget_used",
 	"n_evals",
 	"n_rows",
+	"value_function",
 	"converged",
 	"n_features",
 	"n_samples",

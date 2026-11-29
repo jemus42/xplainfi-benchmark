@@ -168,6 +168,7 @@ algo_MarginalSAGE <- function(
 		runtime = as.numeric(difftime(end_time, start_time, units = "secs")),
 		learner_performance = method$resample_result$aggregate(instance$measure_eval),
 		sage_budget(method),
+		value_function = list(compact_value_function(method$value_function(), method$features)),
 		n_features = instance$n_features,
 		n_samples = instance$n_samples,
 		task_type = instance$task_type
@@ -268,6 +269,7 @@ algo_ConditionalSAGE <- function(
 		runtime = as.numeric(difftime(end_time, start_time, units = "secs")),
 		learner_performance = method$resample_result$aggregate(instance$measure_eval),
 		sage_budget(method),
+		value_function = list(compact_value_function(method$value_function(), method$features)),
 		n_features = instance$n_features,
 		n_samples = instance$n_samples,
 		task_type = instance$task_type

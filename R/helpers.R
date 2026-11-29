@@ -217,3 +217,40 @@ create_problem_instance <- function(
 		... # Additional problem-specific metadata
 	)
 }
+
+# ============================================================================
+# SAGE value function diagnostics
+# ============================================================================
+
+# Compact v(S) from an exact SAGE run: coalitions as integer bitmasks over `features`
+# (bit i <=> features[i]), so the stored table stays small at p = 12.
+compact_value_function <- function(vf, features) {
+	if (is.null(vf)) {
+		return(NULL)
+	}
+	bits <- bitwShiftL(1L, seq_along(features) - 1L)
+	mask <- vapply(vf$coalition, function(s) sum(bits[match(s, features)]), numeric(1))
+	data.table::data.table(
+		iter_rsmp = vf$iter_rsmp,
+		mask = as.integer(mask),
+		size = vf$size,
+		value = vf$value
+	)
+}
+
+# Share of the value function that no additive game explains. The Shapley values are the
+# Shapley-kernel weighted least-squares additive fit to v(S) (Lundberg & Lee 2017), so the
+# weighted residual of that fit measures non-additivity: 0 for an additive game, on which
+# every SAGE estimator is trivially exact. Interior coalitions only; the empty and full
+# coalitions are constraints of the fit, not observations.
+game_nonadditivity <- function(vf, importance, features) {
+	p <- length(features)
+	bits <- bitwShiftL(1L, seq_along(features) - 1L)
+	phi <- importance$importance[match(features, importance$feature)]
+	vf <- vf[size > 0L & size < p]
+	fitted <- vapply(vf$mask, function(m) sum(phi[bitwAnd(m, bits) > 0L]), numeric(1))
+	w <- (p - 1) / (choose(p, vf$size) * vf$size * (p - vf$size))
+	ss_res <- sum(w * (vf$value - fitted)^2)
+	ss_tot <- sum(w * (vf$value - stats::weighted.mean(vf$value, w))^2)
+	ss_res / ss_tot
+}
