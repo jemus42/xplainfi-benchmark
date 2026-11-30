@@ -16,8 +16,9 @@ conf <- list(
 	stress_interaction = c(0, 1, 2),
 	samplers = c("gaussian", "arf"),
 	sage_n_samples = c(20, 100),
-	# Runs are not early-stopped; stopping rules are replayed from their histories.
-	kernel_max = 32768,
-	permutation_max = 64,
+	# Runs are not early-stopped; stopping rules are replayed from their histories. The pilot
+	# (2^15 draws) forecast up to ~5e5 draws for ratio 0.025 on the hardest sage_stress cells.
+	kernel_max = 2^19,
+	permutation_max = 128,
 	n_runs = 10
 )
