@@ -9,7 +9,7 @@ conf <- list(
 	seed = 2026,
 	# Independent games (data set, split, model) per design cell
 	repls = 5,
-	n_samples = 1500,
+	n_samples = 3000,
 	learner_types = "rf",
 	# sage_stress dials: AR(1) correlation and interaction strength (0 = additive game)
 	stress_correlation = c(0, 0.5, 0.8),

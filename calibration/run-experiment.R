@@ -34,7 +34,10 @@ est <- read_estimates("calibration")
 groups <- plan_submission(
 	ids = ids,
 	runtimes = est$runtimes,
-	memory = escalate_memory(base = est$memory)
+	memory = escalate_memory(base = est$memory),
+	# Jobs run for hours: without runtime estimates (pilot), one job per chunk.
+	chunk_size = 1L,
+	mem_default = 8 * 1024
 )
 report_groups(groups)
 
