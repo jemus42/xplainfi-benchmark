@@ -1528,7 +1528,7 @@ dependencies = [
 [[packages]]
 name = "xplainfi"
 version = "1.2.0.9000"
-source = { git = "https://github.com/mlr-org/xplainfi", sha = "ccb69b4546552e372e89de746ff4cabfa5a34cc7", branch = "cksage" }
+source = { git = "https://github.com/mlr-org/xplainfi", sha = "4cd61c2cf17beb3ec5f7a1a04574bac2b5ed7c68", branch = "cksage" }
 force_source = true
 dependencies = [
     "checkmate",
