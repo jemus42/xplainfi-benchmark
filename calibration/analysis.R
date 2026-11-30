@@ -159,7 +159,7 @@ if (sys.nframe() == 0L) {
 
 	cli::cli_h1("SE calibration (kernel, final budget)")
 	se <- calib_se(long)
-	print(se[estimator == "kernel", .SD[budget == max(budget)], by = calib_keys(se)][,
+	print(se[estimator == "kernel", .SD[budget == max(budget)], by = eval(calib_keys(se))][,
 		.(se_ratio = mean(se_ratio), coverage = mean(coverage)),
 		by = .(problem, sage_type, sampler, sage_n_samples)
 	])
