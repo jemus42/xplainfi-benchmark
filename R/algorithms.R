@@ -1162,7 +1162,7 @@ algo_SAGECalibration <- function(
 	exact_runs <- lapply(seq_len(n_exact), function(i) {
 		timed(make(estimator = "exact"), seeds[1L + i])
 	})
-	exact_imp <- rbindlist(lapply(exact_runs, function(r) r$method$importance()), idcol = "rep")
+	exact_imp <- data.table::rbindlist(lapply(exact_runs, function(r) r$method$importance()), idcol = "rep")
 	referee <- exact_imp[,
 		.(importance = mean(importance), referee_se = if (.N > 1L) sd(importance) / sqrt(.N) else 0),
 		by = feature
@@ -1182,7 +1182,7 @@ algo_SAGECalibration <- function(
 			res <- timed(do.call(make, args), seeds[seed_offset + r])
 			res$method$convergence_history[, `:=`(run = r, time = res$time)]
 		})
-		rbindlist(runs)
+		data.table::rbindlist(runs)
 	}
 
 	data.table::data.table(
