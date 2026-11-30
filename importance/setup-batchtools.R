@@ -9,29 +9,7 @@ source(here::here("setup-common.R"))
 source(here::here("importance", "config.R"))
 
 
-# Create or load registry
-# if (dir.exists(conf$reg_path)) {
-# 	cli::cli_alert_danger("Deleting existing registry at {.file {fs::path_rel(conf$reg_path)}}")
-# 	fs::dir_delete(conf$reg_path)
-# }
-
-if (!fs::dir_exists(conf$reg_path)) {
-	cli::cli_alert_info("Creating registry at {.file {fs::path_rel(conf$reg_path)}}")
-	reg <- makeExperimentRegistry(
-		file.dir = conf$reg_path,
-		packages = c("mlr3learners", "xplainfi"),
-		seed = conf$seed,
-		# Workers get all of R/ (pure definitions, mirrors source_r()) so algo fns
-		# may call siblings; batchtools only serializes the registered fn itself.
-		source = c(
-			list.files(here::here("R"), pattern = "\\.R$", full.names = TRUE),
-			here::here("importance", "config.R")
-		)
-	)
-} else {
-	cli::cli_alert_warning("Loading existing registry at {.file {fs::path_rel(conf$reg_path)}}")
-	reg <- loadRegistry(conf$reg_path, writeable = TRUE)
-}
+reg <- open_registry(conf$reg_path, lane = "importance", seed = conf$seed)
 
 # All R/ helpers (problems, algorithms, provenance, ...) are loaded by
 # setup-common.R via source_r() above.

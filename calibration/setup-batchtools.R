@@ -7,21 +7,7 @@ library(data.table)
 source(here::here("setup-common.R"))
 source(here::here("calibration", "config.R"))
 
-if (!fs::dir_exists(conf$reg_path)) {
-	cli::cli_alert_info("Creating registry at {.file {fs::path_rel(conf$reg_path)}}")
-	reg <- makeExperimentRegistry(
-		file.dir = conf$reg_path,
-		packages = c("mlr3learners", "xplainfi"),
-		seed = conf$seed,
-		source = c(
-			list.files(here::here("R"), pattern = "\\.R$", full.names = TRUE),
-			here::here("calibration", "config.R")
-		)
-	)
-} else {
-	cli::cli_alert_warning("Loading existing registry at {.file {fs::path_rel(conf$reg_path)}}")
-	reg <- loadRegistry(conf$reg_path, writeable = TRUE)
-}
+reg <- open_registry(conf$reg_path, lane = "calibration", seed = conf$seed)
 
 addProblem(name = "sage_stress", data = NULL, fun = prob_sage_stress, seed = conf$seed)
 addProblem(name = "ewald", data = NULL, fun = prob_ewald, seed = conf$seed)
