@@ -7,7 +7,8 @@ plots/*
 mem.tsv
 TODO.md
 
-# results/ is tracked for now (versioned reduced tables); tighten later if needed
+# Raw per-lane results are large; commit aggregated tables or force-add instead
+results/*/*.rds
 
 # Python virtual environment (managed by uv)
 .venv/
