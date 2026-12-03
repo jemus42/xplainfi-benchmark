@@ -15,7 +15,7 @@ providers <- trimws(strsplit(
 
 conf <- list(
 	# General batchtools settings
-	reg_path = here::here("registries", "importance", run_id()),
+	reg_path = registry_path("importance"),
 	providers = providers,
 	seed = 2025,
 	# 20 to start; bumping later and re-sourcing setup-batchtools.R on the same

@@ -15,7 +15,7 @@ providers <- trimws(strsplit(
 
 conf <- list(
 	# General batchtools settings
-	reg_path = here::here("registries", "runtime", run_id()),
+	reg_path = registry_path("runtime"),
 	providers = providers,
 	seed = 2025,
 	repls = 20, # see importance/config.R: cheap to raise later on the same run_id

@@ -4,7 +4,7 @@
 source(here::here("R", "provenance.R"))
 
 conf <- list(
-	reg_path = here::here("registries", "calibration", run_id()),
+	reg_path = registry_path("calibration"),
 	providers = "xplainfi",
 	seed = 2026,
 	# Independent games (data set, split, model) per design cell

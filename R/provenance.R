@@ -84,6 +84,25 @@ run_id <- function() {
 	id
 }
 
+# A label lives only in the environment, so a session that forgets it silently
+# opens the unlabelled registry. Say which one is in use, loudly if labelled
+# siblings exist.
+registry_path <- function(lane) {
+	id <- run_id()
+	path <- here::here("registries", lane, id)
+	if (!nzchar(Sys.getenv("XPLAINFI_BENCH_RUN"))) {
+		siblings <- list.files(here::here("registries", lane), pattern = paste0("^", id, "-"))
+		if (length(siblings)) {
+			cli::cli_warn(c(
+				"Using unlabelled registry {.val {id}}, but labelled runs exist: {.val {siblings}}.",
+				i = "Set {.envvar XPLAINFI_BENCH_RUN} to use one of them."
+			))
+		}
+	}
+	cli::cli_alert_info("Registry: {.path {fs::path_rel(path, here::here())}}")
+	path
+}
+
 # One-row provenance record describing the environment a set of results was
 # produced in. run_id (xplainfi version + SHA) is the primary key; arf is tracked
 # too since the CFI/ConditionalSAGE arf sampler can change under a fixed xplainfi.
