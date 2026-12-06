@@ -9,32 +9,56 @@ source(here::here("setup-common.R"))
 # Job keys that identify one game (problem cell x replication) and one estimator setup.
 calib_keys <- function(dt) {
 	intersect(
-		c("problem", "correlation", "interaction", "repl", "sage_type", "sampler", "sage_n_samples"),
+		c(
+			"problem",
+			"correlation",
+			"interaction",
+			"repl",
+			"sage_type",
+			"sampler",
+			"sage_n_samples",
+			"kernel_max"
+		),
 		names(dt)
 	)
 }
 
-# One row per (job, estimator, run, checkpoint, feature), joined to the exact referee.
+# One row per (estimator, run, checkpoint, feature) of job i, joined to the exact referee.
 # err is the estimate minus the referee, in units of the referee's importance spread.
-calib_long <- function(res) {
-	keys <- calib_keys(res)
+calib_long <- function(res, i) {
+	ex <- res$exact[[i]]
 	unpack <- function(col, estimator) {
-		rbindlist(lapply(seq_len(nrow(res)), function(i) {
-			h <- copy(res[[col]][[i]])
-			ex <- res$exact[[i]]
-			h <- merge(h, ex[, .(feature, truth = importance, referee_se)], by = "feature")
-			h[, `:=`(spread = diff(range(ex$importance)), nonadditivity = res$nonadditivity[i])]
-			cbind(res[i, ..keys], estimator = estimator, h)
-		}))
+		h <- merge(res[[col]][[i]], ex[, .(feature, truth = importance, referee_se)], by = "feature")
+		h[, `:=`(
+			estimator = estimator,
+			spread = diff(range(ex$importance)),
+			nonadditivity = res$nonadditivity[i]
+		)]
 	}
 	long <- rbind(unpack("kernel_history", "kernel"), unpack("permutation_history", "permutation"))
 	long[, err := (importance - truth) / spread]
 	long[]
 }
 
-# One row per (job, estimator, run, checkpoint): convergence ratio and error summaries.
+# Histories run to ~1e5 rows per job, so reduce job by job instead of stacking them.
+# Returns checkpoint summaries (calib_checkpoints) and SE calibration (calib_se) for all jobs.
+calib_reduce <- function(res) {
+	keys <- calib_keys(res)
+	parts <- lapply(seq_len(nrow(res)), function(i) {
+		long <- calib_long(res, i)
+		list(
+			cp = cbind(res[i, ..keys], calib_checkpoints(long)),
+			se = cbind(res[i, ..keys], calib_se(long))
+		)
+	})
+	list(
+		cp = rbindlist(lapply(parts, `[[`, "cp")),
+		se = rbindlist(lapply(parts, `[[`, "se"))
+	)
+}
+
+# One row per (estimator, run, checkpoint): convergence ratio and error summaries.
 calib_checkpoints <- function(long) {
-	by <- c(calib_keys(long), "estimator", "run", "budget")
 	long[,
 		.(
 			n_rows = n_rows[1],
@@ -44,7 +68,7 @@ calib_checkpoints <- function(long) {
 			rmse_rel = sqrt(mean(err^2)),
 			max_err_rel = max(abs(err))
 		),
-		by = by
+		by = .(estimator, run, budget)
 	]
 }
 
@@ -89,11 +113,11 @@ calib_replay <- function(
 	}))
 }
 
-# SE calibration per checkpoint: across the n_runs runs of one game, the mean reported
+# SE calibration per checkpoint of one job: across its n_runs runs of one game, the mean reported
 # SE against the empirical SD of the estimates (1 = calibrated), and coverage of 95% Wald
 # intervals for the referee (widened by the referee's own error for conditional games).
 calib_se <- function(long) {
-	by <- c(calib_keys(long), "estimator", "budget", "feature")
+	by <- c("estimator", "budget", "feature")
 	per_feature <- long[,
 		.(
 			sd_emp = sd(importance),
@@ -139,9 +163,13 @@ calib_reference <- function(res) {
 }
 
 if (sys.nframe() == 0L) {
+	# Runs with different budgets are different designs; analyse the newest one.
 	res <- latest_results("calibration")
-	long <- calib_long(res)
-	cp <- calib_checkpoints(long)
+	res <- res[run_id == max(res[setup_time == max(setup_time), run_id])]
+	cli::cli_alert_info("Run {.val {res$run_id[1]}}: {nrow(res)} jobs")
+	reduced <- calib_reduce(res)
+	cp <- reduced$cp
+	se <- reduced$se
 	replay <- calib_replay(cp)
 
 	cli::cli_h1("Early stopping replay (kernel)")
@@ -158,7 +186,6 @@ if (sys.nframe() == 0L) {
 	])
 
 	cli::cli_h1("SE calibration (kernel, final budget)")
-	se <- calib_se(long)
 	print(se[estimator == "kernel", .SD[budget == max(budget)], by = eval(calib_keys(se))][,
 		.(se_ratio = mean(se_ratio), coverage = mean(coverage)),
 		by = .(problem, sage_type, sampler, sage_n_samples)
