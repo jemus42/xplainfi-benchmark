@@ -134,9 +134,9 @@ dependencies = [
 
 [[packages]]
 name = "batchtools"
-version = "0.9.18"
-source = { repository = "https://cloud.r-project.org/" }
-force_source = false
+version = "0.10.0"
+source = { git = "https://github.com/mlr-org/batchtools", sha = "0849fee4084a813f35ab271fabb06cb85698fb7d", branch = "main" }
+force_source = true
 dependencies = [
     { name = "backports", requirement = "(>= 1.1.2)" },
     { name = "base64url", requirement = "(>= 1.1)" },

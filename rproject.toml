@@ -26,7 +26,7 @@ dependencies = [
   "mlr3data",
   "ranger",
   "nnet",
-  "batchtools",
+  { name = "batchtools", git = "https://github.com/mlr-org/batchtools", branch = "main" }, # dev version: dogfooding as maintainer
   "here",
   "fs",
   { name = "vip", repository = "bgreenwell" },
