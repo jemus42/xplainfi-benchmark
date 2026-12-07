@@ -1,0 +1,7 @@
+run_id,problem,sage_n_samples,reference_rmse_rel,n_jobs
+1.2.0.9000-4cd61c2-full,ewald,20,0.0309969452332688,5
+1.2.0.9000-4cd61c2-full,ewald,100,0.0129362936610914,5
+1.2.0.9000-4cd61c2-full,interactions,20,0.0864618879077929,5
+1.2.0.9000-4cd61c2-full,interactions,100,0.0169897290244923,5
+1.2.0.9000-4cd61c2-full,sage_stress,20,0.0428496682909577,45
+1.2.0.9000-4cd61c2-full,sage_stress,100,0.0138214113825539,45
