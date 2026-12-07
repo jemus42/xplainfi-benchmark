@@ -162,12 +162,139 @@ calib_reference <- function(res) {
 	]
 }
 
-if (sys.nframe() == 0L) {
-	# Runs with different budgets are different designs; analyse the newest one.
+# Conditional games: exact SAGE under the ARF sampler against the Gaussian sampler on the same
+# game, in units of the importance spread. The Gaussian sampler is the true conditional for
+# sage_stress and interactions, so this measures ARF's sampling bias. Each job refits the
+# model and redraws the referee, so gaussian 100 vs gaussian 20 gives the noise floor (plus
+# the n_samples difference) that the ARF gap has to be read against.
+calib_sampler_gap <- function(res) {
+	game <- c("problem", "correlation", "interaction", "repl")
+	game <- intersect(game, names(res))
+	ex <- res[sage_type == "conditional", exact[[1]], by = c(game, "sampler", "sage_n_samples")]
+	ex[, setup := paste0(sampler, sage_n_samples)]
+	w <- dcast(
+		ex,
+		as.formula(paste(paste(c(game, "feature"), collapse = "+"), "~ setup")),
+		value.var = "importance"
+	)
+	rmse_rel <- function(a, b, ref) sqrt(mean((a - b)^2)) / diff(range(ref))
+	w[,
+		.(
+			arf_vs_gaussian = rmse_rel(arf20, gaussian20, gaussian20),
+			gaussian100_vs_gaussian20 = rmse_rel(gaussian100, gaussian20, gaussian20),
+			arf_shift = mean(arf20 - gaussian20) / diff(range(gaussian20))
+		),
+		by = game
+	]
+}
+
+# Calibration runs to analyse: the newest row per design (a rerun of one sage_type replaces
+# only its own rows), at the largest budget so pilot runs with smaller caps drop out.
+calib_select <- function() {
 	res <- latest_results("calibration")
-	res <- res[run_id == max(res[setup_time == max(setup_time), run_id])]
-	cli::cli_alert_info("Run {.val {res$run_id[1]}}: {nrow(res)} jobs")
+	res[kernel_max == max(kernel_max) & permutation_max == max(permutation_max)]
+}
+
+# Aggregated tables, small enough to commit, to compare xplainfi versions against each
+# other. Every table keeps the run_id its rows came from.
+calib_summary <- function(res, reduced, thresholds = c(0.05, 0.025, 0.01)) {
+	cell <- c("sage_type", "problem", "sampler", "sage_n_samples")
+	runs <- unique(res[, c(calib_keys(res), "run_id"), with = FALSE])
+	tag <- function(dt) merge(dt, runs, by = intersect(calib_keys(res), names(dt)))
+	se <- tag(reduced$se)
+	se[, budget := 2^round(log2(budget))]
+	replay <- tag(calib_replay(reduced$cp, thresholds))
+	list(
+		se = se[,
+			.(
+				se_ratio = mean(se_ratio, na.rm = TRUE),
+				se_ratio_q10 = quantile(se_ratio, 0.1, na.rm = TRUE),
+				coverage = mean(coverage, na.rm = TRUE),
+				coverage_q10 = quantile(coverage, 0.1, na.rm = TRUE),
+				n_jobs = .N
+			),
+			by = c("run_id", cell, "estimator", "budget")
+		],
+		stopping = replay[,
+			.(
+				converged = mean(converged),
+				budget_median = median(stop_budget, na.rm = TRUE),
+				budget_q90 = quantile(stop_budget, 0.9, na.rm = TRUE),
+				rows_median = median(stop_rows),
+				rmse_rel_median = median(rmse_rel),
+				max_err_rel_q90 = quantile(max_err_rel, 0.9),
+				n_runs = .N
+			),
+			by = c("run_id", cell, "estimator", "threshold")
+		],
+		reference = tag(calib_reference(res))[,
+			.(reference_rmse_rel = median(reference_rmse_rel), n_jobs = .N),
+			by = c("run_id", "problem", "sage_n_samples")
+		],
+		sampler_gap = calib_sampler_gap(res)[,
+			lapply(.SD, median),
+			by = c("problem", "correlation", "interaction"),
+			.SDcols = c("arf_vs_gaussian", "gaussian100_vs_gaussian20", "arf_shift")
+		]
+	)
+}
+
+# One directory per snapshot, named after the newest run_id it contains.
+calib_summary_dir <- function(res) {
+	here::here("results", "calibration", "summary", max(res$run_id))
+}
+
+write_calib_summary <- function(summary, dir) {
+	dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+	for (nm in names(summary)) {
+		data.table::fwrite(summary[[nm]], file.path(dir, paste0(nm, ".csv")))
+	}
+	cli::cli_alert_success("Wrote {.file {dir}}")
+}
+
+# Regression check between two snapshot directories: SE calibration and stopping cost side by
+# side, one row per cell.
+compare_calib_summary <- function(old_dir, new_dir) {
+	cell <- c("sage_type", "problem", "sampler", "sage_n_samples", "estimator")
+	read <- function(dir, nm) data.table::fread(file.path(dir, paste0(nm, ".csv")))[, run_id := NULL]
+	se <- merge(
+		read(old_dir, "se"),
+		read(new_dir, "se"),
+		by = c(cell, "budget"),
+		suffixes = c("_old", "_new")
+	)
+	stopping <- merge(
+		read(old_dir, "stopping"),
+		read(new_dir, "stopping"),
+		by = c(cell, "threshold"),
+		suffixes = c("_old", "_new")
+	)
+	list(
+		se = se[,
+			c(cell, "budget", "se_ratio_old", "se_ratio_new", "coverage_old", "coverage_new"),
+			with = FALSE
+		],
+		stopping = stopping[,
+			c(
+				cell,
+				"threshold",
+				"converged_old",
+				"converged_new",
+				"budget_median_old",
+				"budget_median_new",
+				"max_err_rel_q90_old",
+				"max_err_rel_q90_new"
+			),
+			with = FALSE
+		]
+	)
+}
+
+if (sys.nframe() == 0L) {
+	res <- calib_select()
+	print(res[, .N, by = .(run_id, sage_type)])
 	reduced <- calib_reduce(res)
+	write_calib_summary(calib_summary(res, reduced), calib_summary_dir(res))
 	cp <- reduced$cp
 	se <- reduced$se
 	replay <- calib_replay(cp)
@@ -195,5 +322,12 @@ if (sys.nframe() == 0L) {
 	print(calib_reference(res)[,
 		.(reference_rmse_rel = median(reference_rmse_rel)),
 		by = .(problem, sage_n_samples)
+	])
+
+	cli::cli_h1("Sampler gap (conditional, exact): ARF vs Gaussian")
+	print(calib_sampler_gap(res)[,
+		lapply(.SD, median),
+		by = .(problem, correlation, interaction),
+		.SDcols = c("arf_vs_gaussian", "gaussian100_vs_gaussian20", "arf_shift")
 	])
 }
