@@ -135,7 +135,7 @@ dependencies = [
 [[packages]]
 name = "batchtools"
 version = "0.10.0"
-source = { git = "https://github.com/mlr-org/batchtools", sha = "0849fee4084a813f35ab271fabb06cb85698fb7d", branch = "main" }
+source = { git = "https://github.com/mlr-org/batchtools", sha = "05b853fc21101c5df1633acf3b946e91969c59bc", branch = "main" }
 force_source = true
 dependencies = [
     { name = "backports", requirement = "(>= 1.1.2)" },
