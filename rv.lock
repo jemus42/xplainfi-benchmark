@@ -100,14 +100,13 @@ dependencies = []
 [[packages]]
 name = "arf"
 version = "0.2.5.9000"
-source = { git = "https://github.com/bips-hb/arf", sha = "04105443073febc51e5c339e53de775fa911c6c7", branch = "main" }
+source = { git = "https://github.com/bips-hb/arf", sha = "2253e2463921114a2f301a2380927ce271c85eb2", branch = "main" }
 force_source = true
 dependencies = [
     "data.table",
     "foreach",
     "ranger",
     "stringr",
-    "truncnorm",
 ]
 
 [[packages]]
@@ -1440,13 +1439,6 @@ dependencies = [
     "jsonlite",
     "scales",
 ]
-
-[[packages]]
-name = "truncnorm"
-version = "1.0-9"
-source = { repository = "https://cloud.r-project.org/" }
-force_source = false
-dependencies = []
 
 [[packages]]
 name = "utf8"
