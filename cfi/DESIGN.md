@@ -1,0 +1,116 @@
+# CFI lane: conditional samplers for CFI and CPI
+
+Design of the `cfi/` lane, fixed before any results are seen.
+It takes up the study that Blesch et al. (2025, cARFi, Sec. 6) leave open: how ARF settings, sample size, dimensionality, and data type affect conditional feature importance and its CPI tests.
+Changes after the pilot are recorded at the end with their reason.
+
+## Aims
+
+1. Validity: type I error of the one-sided CPI test (`ci_method = "cpi"`, paired t-test, alpha = 0.05) for conditionally null features, and power for non-null ones.
+2. Accuracy: bias and RMSE of the CFI estimate against the model-specific truth, and coverage of the CPI confidence interval for it.
+3. Position: where an estimate falls between conditional and marginal importance. cARFi describes `min_node_size` as moving CFI towards marginal importance ("in-between importance") but does not measure it.
+4. Recommendations: ARF settings by data type and n, and evidence for xplainfi's defaults (currently `finite_bounds = "local"`, `epsilon = 1e-3`, `min_node_size = 20`, `num_trees = 10`).
+
+This is a stress test of ARF settings plus a comparison against other conditional samplers.
+
+## Data-generating mechanisms
+
+All DGMs have known conditionals, so an oracle sampler can draw from the true `P(X_j | X_-j)`.
+
+| ID | DGM | Source | Truth available |
+|---|---|---|---|
+| D1 | `sim_dgp_toeplitz()`: Gaussian AR(1), `p = 10`, `beta = (0, 0.1, ..., 0.9)` | cARFi Sec. 4.1, Watson & Wright (2021) | closed form for `lm`, oracle MC for other learners |
+| D2 | `sim_dgp_toeplitz_nonlinear()`: same X, cARFi step effect | cARFi Sec. 4.1 | oracle MC |
+| D3 | Mixed DAG, scenario III of Blesch et al. (2024): X1, X3 10-level categorical, X2, X4 Gaussian, Y independent of X1, X2 given the rest | cARFi Sec. 4.2 | null structure only (type I error, power) |
+| D4 | Gaussian copula with AR(1) latent correlation and non-Gaussian marginals: Beta(2, 5) (bounded, skewed) and log-normal (unbounded, heavy right tail), linear outcome as D1 | new, stresses `finite_bounds` | oracle MC (conditionals via the latent Gaussian) |
+
+D1 and D2 are well specified for the Gaussian and knockoff samplers. D3 and D4 are deliberately misspecified for them and are where ARF should earn its place.
+
+Factors, crossed within each DGM:
+
+- correlation `r` in {0.5, 0.8} (D1, D2, D4). At 0.8 conditional and marginal importance are far apart, which makes aim 3 measurable.
+- n in {300, 1000, 3000}, holdout 2/3 train, 1/3 test as in cARFi.
+- p in {10, 30} for D1 only, to cover dimensionality (`beta` repeated to length p).
+
+## Estimand
+
+For the fitted model `f` and MSE loss, `CFI_j(f) = E[l(f(X~_j, X_-j), Y)] - E[l(f(X), Y)]` with `X~_j ~ P(X_j | X_-j)` independent of Y.
+The marginal anchor `PFI_j(f)` replaces the conditional draw with a draw from `P(X_j)`.
+Both are properties of the fitted model, so every replication has its own truth:
+
+- `lm` on D1 and D4: `CFI_j(f) = 2 b_j^2 Var(X_j | X_-j)` and `PFI_j(f) = 2 b_j^2 Var(X_j)`, with `b` the fitted coefficients. For D4 the variances are computed by Monte Carlo on the latent scale.
+- Other learners: oracle CFI with true conditional draws on an independent evaluation sample of 20000 rows with R = 20.
+
+The CPI null is `X_j independent of Y given X_-j`, which holds for `beta_j = 0` in D1, D2, D4 and for X1, X2 in D3.
+A null feature still gets a small positive `CFI_j(f)` through estimation noise in `f`, as in the CPI setup.
+
+## Methods
+
+Every replication fits one model and runs all methods on the same train/test split, so method comparisons are paired.
+
+ARF sampler grid (`ConditionalARFSampler`):
+
+| Setting | Levels |
+|---|---|
+| `min_node_size` | 2, 5, 10, 20, 50, 100 (cARFi Appendix 2.1) |
+| `finite_bounds` | `"no"`, `"local"` |
+| `num_trees` | 10, 50 |
+| fit data | all task rows (xplainfi's default use), training rows only (cARFi Algorithm 1) |
+
+Each sampler is run with R = `n_repeats` in {1, 20} (cARFi Sec. 4.2).
+The fit data setting matters for local bounds: rows that the ARF has not seen can fall outside every bounded leaf.
+
+References:
+
+- oracle conditional sampler: a `ConditionalSampler` subclass defined in the benchmark that draws from the true conditional. This is the best any sampler can do, so the gap to it is the sampler's error. It also exercises xplainfi's sampler extension point.
+- `ConditionalGaussianSampler`: correct for D1 and D2.
+- `KnockoffSampler` (Gaussian knockoffs): the original CPI.
+- `ConditionalCtreeSampler`, `ConditionalKNNSampler`: the other conditional samplers in xplainfi.
+- PFI: the marginal anchor.
+
+Learners: `lm` (exact truth on D1 and D4) and `ranger` with 500 trees. cARFi's SVM and neural network are left out of the first full run for cost.
+
+## Performance measures
+
+Per (DGM cell, method, feature), with Monte Carlo SEs:
+
+- Rejection rate of the one-sided CPI t-test at alpha = 0.05: type I error for null features, power for the others. MCSE `sqrt(p (1 - p) / n_sim)`.
+- Coverage of the CPI 95% interval for `CFI_j(f)`, and coverage after removing the bias (centred on the mean estimate) to separate bias from SE error.
+- Bias and RMSE of the CFI estimate relative to `CFI_j(f)`, scaled by `Var(Y)`.
+- Position `lambda_j = (CFI_hat_j - CFI_j(f)) / (PFI_j(f) - CFI_j(f))`, 0 conditional, 1 marginal, for features with `beta_j > 0` and `r > 0`.
+- Share of evidence rows outside every bounded leaf, i.e. rows that use the unbounded fallback.
+- Runtime of the sampler fit and of `$compute()`.
+
+Thresholds set before the full run:
+
+- A setting is valid if its type I error is at most `0.05 + 2 MCSE`.
+- Power differences under 5 percentage points, coverage differences under 2 points, and `lambda` differences under 0.1 count as practically equivalent, even when they exceed 2 MCSE.
+
+## Replications
+
+D1 has one null feature per replication, so type I error rests on `n_sim` draws per cell.
+`n_sim = 1000` gives an MCSE of 0.7 points at 5% and is the target for the full run.
+The pilot uses `n_sim = 100`.
+
+## Plan
+
+1. Known-answer check: oracle sampler with `lm` on D1 gives type I error near 0.05 and coverage near 0.95. This validates the pipeline before any ARF result is read.
+2. Single-job debugging, then code review of the new problems, algorithms, and oracle sampler.
+3. Smoke test with n = 300, 2 replications, and the cheapest grid corner.
+4. Pilot (screening): D1 and D4 Beta, r = 0.8, n = 1000, both learners, the full ARF grid, 100 replications. ARF settings that are dominated on every measure are dropped from the full run.
+5. Timing from the pilot, extrapolated to the full grid.
+6. Full factorial run on the cluster with the pruned grid and `n_sim = 1000`.
+7. Results review by a fresh reviewer before anything feeds back into xplainfi defaults or docs.
+
+Results are stored as committed summary CSVs per run, as in the calibration lane, so later xplainfi and arf versions can be compared against them.
+
+## Changes after the pilot
+
+None yet.
+
+## References
+
+- Blesch, K., Koenen, N., Kapar, J., Golchian, P., Burk, L., Loecher, M., & Wright, M. N. (2025). Conditional feature importance with generative modeling using adversarial random forests. AAAI 39(15), 15596-15604.
+- Blesch, K., Watson, D. S., & Wright, M. N. (2024). Conditional feature importance for mixed data. AStA Advances in Statistical Analysis, 108, 259-278.
+- Morris, T. P., White, I. R., & Crowther, M. J. (2019). Using simulation studies to evaluate statistical methods. Statistics in Medicine, 38, 2074-2102.
+- Watson, D. S., & Wright, M. N. (2021). Testing conditional independence in supervised learning algorithms. Machine Learning, 110(8), 2107-2129.

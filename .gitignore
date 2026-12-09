@@ -79,3 +79,6 @@ scratch.R
 # Regenerable estimate snapshots written by eta.R (registries are scratch too)
 eta-*.rds
 mem-*.rds
+
+# Reference papers kept next to the repo, not redistributed
+/*.pdf
