@@ -2,13 +2,17 @@
 # See cfi/DESIGN.md for the ADEMP design and algo_CFIStudy() in R/cfi.R.
 #
 # XPLAINFI_BENCH_CFI_STAGE selects the design: "smoke" (cheapest corner, 2 replications)
-# or "pilot" (screening, see DESIGN.md). Use a matching XPLAINFI_BENCH_RUN label so the
-# stages get separate registries.
+# or "pilot" (screening, see DESIGN.md). The stage labels the registry
+# (<run_id>-<stage>) unless XPLAINFI_BENCH_RUN is set.
 
 source(here::here("R", "provenance.R"))
 
 stage <- Sys.getenv("XPLAINFI_BENCH_CFI_STAGE", "pilot")
 stopifnot(stage %in% c("smoke", "pilot"))
+# Stages are different designs: label the registry by stage unless a label is given.
+if (!nzchar(Sys.getenv("XPLAINFI_BENCH_RUN"))) {
+	Sys.setenv(XPLAINFI_BENCH_RUN = stage)
+}
 
 conf <- list(
 	reg_path = registry_path("cfi"),

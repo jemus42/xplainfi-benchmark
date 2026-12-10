@@ -7,6 +7,18 @@ library(data.table)
 source(here::here("setup-common.R"))
 source(here::here("cfi", "config.R"))
 
+# Fail here rather than in hundreds of jobs: the design needs ConditionalARFSampler's
+# unbounded fallback (xplainfi branch arf-local-bounds) and the knockoff package.
+if (!"psi_unbounded" %in% names(xplainfi::ConditionalARFSampler$public_fields)) {
+	cli::cli_abort(c(
+		"The installed xplainfi lacks the ConditionalARFSampler unbounded fallback.",
+		i = "Lock an xplainfi ref that contains branch {.val arf-local-bounds}, then {.code rv sync}."
+	))
+}
+if (!requireNamespace("knockoff", quietly = TRUE)) {
+	cli::cli_abort("Package {.pkg knockoff} is missing; it is in rproject.toml, run {.code rv sync}.")
+}
+
 # R/cfi.R uses data.table unqualified, so workers attach it.
 reg <- open_registry(
 	conf$reg_path,
@@ -15,7 +27,8 @@ reg <- open_registry(
 	packages = c("mlr3learners", "xplainfi", "data.table")
 )
 
-addProblem(name = "cfi", data = NULL, fun = prob_cfi, seed = conf$seed)
+# Offset so problem streams (seed + repl - 1) never coincide with job streams (seed + job.id).
+addProblem(name = "cfi", data = NULL, fun = prob_cfi, seed = conf$seed + 100000L)
 addAlgorithm(name = "CFIStudy", fun = algo_CFIStudy)
 
 prob_designs <- list(

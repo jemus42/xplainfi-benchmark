@@ -270,6 +270,8 @@ cfi_make_sampler <- function(m, task, train_ids, spec, n_repeats) {
 				num_trees = m$num_trees,
 				min_node_size = m$min_node_size,
 				finite_bounds = m$finite_bounds,
+				# Explicit, so the lane does not depend on the installed default.
+				epsilon = 1e-3,
 				verbose = FALSE
 			)
 			# Fit on the training rows, sample the test rows: CFI looks rows up in the

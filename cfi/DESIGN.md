@@ -47,6 +47,7 @@ For `lm` on a linear outcome the closed form gives `CFI_j(f) = 0` exactly for a 
 ## Methods
 
 Every replication fits one model and runs all methods on the same train/test split, so method comparisons are paired.
+Within a replication, cells that differ only in learner or marginal share the same latent data and split (common random numbers), so the analysis must not treat them as independent.
 
 ARF sampler grid (`ConditionalARFSampler`):
 
@@ -59,6 +60,11 @@ ARF sampler grid (`ConditionalARFSampler`):
 
 Each sampler is run with R = `n_repeats` in {1, 20} (cARFi Sec. 4.2).
 The fit data setting matters for local bounds: rows that the ARF has not seen can fall outside every bounded leaf.
+`epsilon = 1e-3` is passed explicitly, and the lane requires an xplainfi with the unbounded fallback (setup aborts otherwise).
+
+Except for ARF "train", every sampler is fitted on all task rows, as xplainfi does by default, so test rows are in its pool.
+For `ConditionalKNNSampler` a test row is its own nearest neighbour: with `k = 5` about 20% of draws return the observed value and contribute a loss difference of exactly 0, which shrinks CFI (estimate/truth about 0.88 in a pre-pilot run).
+This is read as a property of the default kNN sampler, not of the lane, and is a candidate fix in xplainfi (exclude the evidence row from its own pool).
 
 References:
 
