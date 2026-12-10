@@ -38,11 +38,11 @@ For the fitted model `f` and MSE loss, `CFI_j(f) = E[l(f(X~_j, X_-j), Y)] - E[l(
 The marginal anchor `PFI_j(f)` replaces the conditional draw with a draw from `P(X_j)`.
 Both are properties of the fitted model, so every replication has its own truth:
 
-- `lm` on D1 and D4: `CFI_j(f) = 2 b_j^2 Var(X_j | X_-j)` and `PFI_j(f) = 2 b_j^2 Var(X_j)`, with `b` the fitted coefficients. For D4 the variances are computed by Monte Carlo on the latent scale.
-- Other learners: oracle CFI with true conditional draws on an independent evaluation sample of 20000 rows with R = 20.
+- `lm` on D1 and D4 (linear outcome, fitted coefficients `b`): `CFI_j(f) = 2 b_j beta_j E[Var(X_j | X_-j)]` and `PFI_j(f) = 2 b_j^2 Var(X_j) + 2 b_j (Cov(X) (beta - b))_j`, for any distribution of X. The cross term of the loss difference does not vanish for a fitted model, and for CFI it reduces to the factor `beta_j` because `X_j - E[X_j | X_-j]` is uncorrelated with every function of `X_-j`. The moments are exact for Gaussian X and Monte Carlo on the latent scale for D4.
+- All learners: Monte Carlo truth with oracle draws on an independent evaluation sample of 50000 rows. The outcome noise cancels in the loss difference, so the true mean function replaces y. For `lm` this doubles as a check of the closed form.
 
 The CPI null is `X_j independent of Y given X_-j`, which holds for `beta_j = 0` in D1, D2, D4 and for X1, X2 in D3.
-A null feature still gets a small positive `CFI_j(f)` through estimation noise in `f`, as in the CPI setup.
+For `lm` on a linear outcome the closed form gives `CFI_j(f) = 0` exactly for a null feature, whatever the fitted `b_j`.
 
 ## Methods
 
@@ -103,6 +103,12 @@ The pilot uses `n_sim = 100`.
 7. Results review by a fresh reviewer before anything feeds back into xplainfi defaults or docs.
 
 Results are stored as committed summary CSVs per run, as in the calibration lane, so later xplainfi and arf versions can be compared against them.
+
+## Validation before the pilot
+
+- Closed form and Monte Carlo truth agree for `lm` on Gaussian, Beta, and log-normal marginals (r = 0.8, n = 1000, all |z| < 2.5 over 60 comparisons).
+- Known-answer check (oracle sampler, `lm`, D1 with r = 0.5, n = 1000, 400 replications): type I error 0.048 (MCSE 0.011) at R = 1 and 0.060 (0.012) at R = 20, pooled coverage 0.946 (0.004), bias about 0. Power rises with R, as in cARFi. The CPI SE of the null feature is about 20% below the empirical SD, without visible effect on its coverage (0.93-0.94); it is a property of CPI, not of the sampler, and the pilot tracks it.
+- `ConditionalARFSampler` defaults (`finite_bounds = "local"`, `epsilon = 1e-3`, unbounded fallback): `cfi/arf-defaults-check.R`, summary in `results/arf-defaults/`.
 
 ## Changes after the pilot
 
