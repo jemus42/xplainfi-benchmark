@@ -118,7 +118,7 @@ dependencies = []
 [[packages]]
 name = "arf"
 version = "0.2.5.9000"
-source = { git = "https://github.com/bips-hb/arf", sha = "110dd3d2773efc1264578166171371356821398e", branch = "main" }
+source = { git = "https://github.com/bips-hb/arf", sha = "a431c31c82e3548ded1562adc30b5def40285794", branch = "main" }
 force_source = true
 dependencies = [
     "data.table",
@@ -152,8 +152,8 @@ dependencies = [
 
 [[packages]]
 name = "batchtools"
-version = "0.9.19.9000"
-source = { git = "https://github.com/mlr-org/batchtools", sha = "e5c05896f22752417247e120289e26c1e440cf84", branch = "main" }
+version = "0.10.0"
+source = { git = "https://github.com/mlr-org/batchtools", sha = "111594acb24112d28881d766a202c3a5e83542e1", branch = "main" }
 force_source = true
 dependencies = [
     { name = "backports", requirement = "(>= 1.1.2)" },
@@ -1587,7 +1587,7 @@ dependencies = [
 [[packages]]
 name = "xplainfi"
 version = "1.2.0.9000"
-source = { git = "https://github.com/mlr-org/xplainfi", sha = "ec3be35d663454003d34c0f900ea713bd624dc2b", branch = "cksage" }
+source = { git = "https://github.com/mlr-org/xplainfi", sha = "0ca463485214c2bb0b9c10a5d63069581b32a8a8", branch = "cksage" }
 force_source = true
 dependencies = [
     "checkmate",
