@@ -51,4 +51,5 @@ dependencies = [
   "xgboost",
   "shiny",
   "forcats",
+  "knockoff", # KnockoffGaussianSampler, the CPI baseline in the cfi lane
 ]
