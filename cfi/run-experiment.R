@@ -37,7 +37,8 @@ groups <- plan_submission(
 	memory = escalate_memory(base = est$memory),
 	# Jobs run for hours: without runtime estimates (pilot), one job per chunk.
 	chunk_size = 1L,
-	mem_default = 8 * 1024
+	# R2 review: peak RSS up to 0.73 GB in finished jobs, 0.92 GB in an unfinished n = 3000, p = 30 one.
+	mem_default = 3 * 1024
 )
 report_groups(groups)
 
