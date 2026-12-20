@@ -15,6 +15,18 @@ if (!"psi_unbounded" %in% names(xplainfi::ConditionalARFSampler$public_fields)) 
 		i = "Lock an xplainfi ref that contains branch {.val arf-local-bounds}, then {.code rv sync}."
 	))
 }
+# The registry's provenance reads the SHAs from rv.lock, so the library must match it exactly
+# (arf speed and behaviour differ between commits, and run_id only carries xplainfi's SHA).
+rv_plan <- tryCatch(system2("rv", "plan", stdout = TRUE, stderr = TRUE), error = function(e) {
+	conditionMessage(e)
+})
+if (!any(grepl("Nothing to do", rv_plan, fixed = TRUE))) {
+	cli::cli_abort(c(
+		"The project library does not match {.file rv.lock}.",
+		i = "Run {.code rv sync}, then check that {.code rv plan} reports nothing to do.",
+		i = "{.code rv plan} said: {rv_plan}"
+	))
+}
 if (!requireNamespace("knockoff", quietly = TRUE)) {
 	cli::cli_abort("Package {.pkg knockoff} is missing; it is in rproject.toml, run {.code rv sync}.")
 }
@@ -42,7 +54,11 @@ prob_designs <- list(
 			outcome = outcome
 		),
 		by = seq_len(nrow(conf$cells))
-	][, seq_len := NULL][]
+	][, seq_len := NULL][
+		# A linear model cannot use the step effect, which is even in x_j: its CFI is exactly 0
+		# for every feature, so these cells would hold no power or position information.
+		!(learner_type == "linear" & outcome == "step")
+	]
 )
 algo_designs <- list(
 	CFIStudy = data.table(

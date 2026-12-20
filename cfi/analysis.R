@@ -56,6 +56,8 @@ cfi_long <- function(res) {
 		cfi_cell_info(unique(res[, ..cfi_cell_cols])),
 		by = c(cfi_cell_cols, "feature")
 	)
+	# The CFI of a null feature is exactly 0 for any fitted model, the Monte Carlo truth only noise around it.
+	long[beta == 0, truth := 0]
 	long[, `:=`(
 		null = beta == 0,
 		target = fifelse(method == "pfi", truth_pfi, truth),
@@ -95,7 +97,8 @@ cfi_feature_summary <- function(long) {
 				bias = bias / var_y[1],
 				bias_mcse = stats::sd(err) / sqrt(n) / var_y[1],
 				rmse = sqrt(mean(err^2)) / var_y[1],
-				se_ratio = mean(se) / stats::sd(err),
+				# RMS, since mean(se) / sd understates a calibrated SE whose size varies across replications.
+				se_ratio = sqrt(mean(se^2)) / stats::sd(err),
 				lambda = lam[1],
 				lambda_mcse = lam[2],
 				truth = mean(target) / var_y[1],
@@ -106,8 +109,8 @@ cfi_feature_summary <- function(long) {
 	]
 }
 
-# Pooled over features: one value per replication first, then mean and MCSE over replications.
-cfi_pooled_summary <- function(long) {
+# One row per replication and method setting, pooled over features.
+cfi_rep_table <- function(long) {
 	by <- c(cfi_cell_cols, cfi_method_cols)
 	rep <- long[,
 		{
@@ -121,7 +124,7 @@ cfi_pooled_summary <- function(long) {
 				lam_a = sum(importance[lam_ok] - truth[lam_ok]),
 				lam_d = sum(truth_pfi[lam_ok] - truth[lam_ok]),
 				miss_share = miss_share[1],
-				self_match = self_match[1],
+				self_match = mean(self_match),
 				fit_time = fit_time[1],
 				compute_time = compute_time[1]
 			)
@@ -130,6 +133,12 @@ cfi_pooled_summary <- function(long) {
 	]
 	# Paired with the oracle of the same job, which carries the self-match of the true conditional.
 	rep[, self_excess := self_match - self_match[method == "oracle"][1], by = job.id]
+	rep[]
+}
+
+# Pooled over features: one value per replication first, then mean and MCSE over replications.
+cfi_pooled_summary <- function(rep) {
+	by <- c(cfi_cell_cols, cfi_method_cols)
 	rep[,
 		{
 			n <- .N
@@ -152,8 +161,8 @@ cfi_pooled_summary <- function(long) {
 				lambda = lam[1],
 				lambda_mcse = lam[2],
 				miss_share = mean(miss_share),
-				self_excess = mean(self_excess),
-				self_excess_mcse = stats::sd(self_excess) / sqrt(n),
+				self_excess = if (all(is.na(self_excess))) NA_real_ else mean(self_excess, na.rm = TRUE),
+				self_excess_mcse = stats::sd(self_excess, na.rm = TRUE) / sqrt(n),
 				fit_time = stats::median(fit_time),
 				compute_time = stats::median(compute_time)
 			)
@@ -162,11 +171,13 @@ cfi_pooled_summary <- function(long) {
 	]
 }
 
-# Pilot screening (DESIGN.md step 4). Setting B dominates A if, in every cell and for every R,
-# B is no worse than A by more than the practical threshold on any measure, and better by more
-# than it on at least one. Type I error counts only above alpha, as excess over 0.05. Self-match
-# is a loss of its own, so a sampler that copies the observed value cannot buy a small lambda
-# with it.
+# ARF screening. Losses per measure (lower is better) are averaged over cells and R per setting.
+# Setting B dominates A if B's average is no worse than A's by more than the practical threshold
+# on any measure, and better by more than it on at least one. Averaging, rather than requiring
+# dominance in every cell, keeps the screen informative with many cells, at the price of letting
+# a large advantage in some cells offset a small disadvantage in others; `worse_share` reports
+# how often a kept setting is beaten in single cells. Type I error counts only above alpha.
+# Self-match is a loss of its own, so copying the observed value cannot buy a small lambda.
 cfi_screen <- function(
 	pooled,
 	tol = c(type1 = 0.02, power = 0.05, coverage = 0.02, lambda = 0.1, rmse = 0.1, self = 0.05)
@@ -174,7 +185,7 @@ cfi_screen <- function(
 	arf <- pooled[method == "arf"]
 	arf[, setting := sprintf("mns%s_%s_t%s_%s", min_node_size, finite_bounds, num_trees, arf_fit)]
 	stratum <- c(cfi_cell_cols, "n_repeats")
-	# Loss per measure, lower is better; RMSE relative to the stratum's best.
+	# RMSE relative to the stratum's best.
 	arf[,
 		`:=`(
 			l_type1 = pmax(type1 - 0.05, 0),
@@ -187,24 +198,28 @@ cfi_screen <- function(
 		by = stratum
 	]
 	loss <- paste0("l_", names(tol))
-	settings <- unique(arf$setting)
-	pairs <- CJ(a = settings, b = settings)[a != b]
-	verdict <- pairs[,
-		{
-			x <- merge(arf[setting == a], arf[setting == b], by = stratum, suffixes = c("_a", "_b"))
-			diff <- as.matrix(x[, paste0(loss, "_a"), with = FALSE]) -
-				as.matrix(x[, paste0(loss, "_b"), with = FALSE])
-			diff[is.na(diff)] <- 0
-			tl <- matrix(tol, nrow(diff), length(tol), byrow = TRUE)
-			.(dominated = all(diff >= -tl) && any(diff > tl))
+	avg <- arf[,
+		lapply(.SD, function(x) if (all(is.na(x))) 0 else mean(x, na.rm = TRUE)),
+		.SDcols = loss,
+		by = setting
+	]
+	m <- as.matrix(avg[, ..loss])
+	rownames(m) <- avg$setting
+	dominated_by <- vapply(
+		avg$setting,
+		function(a) {
+			beats <- vapply(
+				setdiff(avg$setting, a),
+				function(b) {
+					d <- m[a, ] - m[b, ]
+					all(d >= -tol) && any(d > tol)
+				},
+				logical(1)
+			)
+			if (any(beats)) paste(names(beats)[beats], collapse = ", ") else NA_character_
 		},
-		by = .(a, b)
-	]
-	dominators <- verdict[
-		dominated == TRUE,
-		.(dominated_by = paste(b, collapse = ", ")),
-		by = .(setting = a)
-	]
+		character(1)
+	)
 	out <- arf[,
 		.(
 			valid_share = mean(type1 <= 0.05 + 2 * type1_mcse, na.rm = TRUE),
@@ -213,19 +228,45 @@ cfi_screen <- function(
 			coverage = mean(coverage),
 			lambda = mean(abs(lambda), na.rm = TRUE),
 			rmse_rel = mean(l_rmse),
-			self_excess = mean(self_excess),
+			self_excess = if (all(is.na(self_excess))) NA_real_ else mean(self_excess, na.rm = TRUE),
 			miss_share = if (all(is.na(miss_share))) NA_real_ else mean(miss_share, na.rm = TRUE)
 		),
 		by = .(setting, min_node_size, finite_bounds, num_trees, arf_fit)
 	]
-	out <- merge(out, dominators, by = "setting", all.x = TRUE)
+	out[, dominated_by := dominated_by[setting]]
 	out[, keep := is.na(dominated_by)]
 	setorder(out, -keep, -valid_share, lambda)
 	out[]
 }
 
+# Results of one run (default: the most recently set up), never several stacked: runs of
+# different stages share problem seeds, so stacking would count replications twice.
+cfi_results <- function(run = NULL) {
+	dt <- load_results("cfi")
+	if (is.null(run)) {
+		run <- dt[order(-setup_time)][1L, run_id]
+	}
+	if (!run %in% dt$run_id) {
+		cli::cli_abort("No CFI results for run {.val {run}}, available: {.val {unique(dt$run_id)}}")
+	}
+	cli::cli_alert_info("Run {.val {run}}")
+	dt[run_id == run]
+}
+
+# Summaries cell by cell, so the long table of a full run never exists at once.
+cfi_summarise <- function(res) {
+	cells <- unique(res[, ..cfi_cell_cols])
+	parts <- lapply(seq_len(nrow(cells)), function(i) {
+		long <- cfi_long(res[cells[i], on = cfi_cell_cols])
+		list(feature = cfi_feature_summary(long), rep = cfi_rep_table(long))
+	})
+	feature <- rbindlist(lapply(parts, `[[`, "feature"))
+	pooled <- cfi_pooled_summary(rbindlist(lapply(parts, `[[`, "rep")))
+	list(feature = feature, pooled = pooled, screen = cfi_screen(pooled))
+}
+
 cfi_summary_dir <- function(res) {
-	here::here("results", "cfi", "summary", max(res$run_id))
+	here::here("results", "cfi", "summary", unique(res$run_id))
 }
 
 write_cfi_summary <- function(summary, dir) {
@@ -237,12 +278,14 @@ write_cfi_summary <- function(summary, dir) {
 }
 
 if (sys.nframe() == 0L) {
-	res <- latest_results("cfi")
-	long <- cfi_long(res)
-	feature <- cfi_feature_summary(long)
-	pooled <- cfi_pooled_summary(long)
-	screen <- cfi_screen(pooled)
-	write_cfi_summary(list(feature = feature, pooled = pooled, screen = screen), cfi_summary_dir(res))
+	# Optional argument: the run_id to analyse.
+	args <- commandArgs(trailingOnly = TRUE)
+	res <- cfi_results(if (length(args) > 0L) args[1L] else NULL)
+	summary <- cfi_summarise(res)
+	write_cfi_summary(summary, cfi_summary_dir(res))
+	feature <- summary$feature
+	pooled <- summary$pooled
+	screen <- summary$screen
 
 	fmt <- function(x, se) sprintf("%.3f (%.3f)", x, se)
 

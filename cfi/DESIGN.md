@@ -47,7 +47,8 @@ For `lm` on a linear outcome the closed form gives `CFI_j(f) = 0` exactly for a 
 ## Methods
 
 Every replication fits one model and runs all methods on the same train/test split, so method comparisons are paired.
-Within a replication, cells that differ only in learner or marginal share the same latent data and split (common random numbers), so the analysis must not treat them as independent.
+Within a replication, cells that differ only in learner share the same data and split, cells that differ only in marginal share the latent data (the split is seeded from the task and differs), and the n = 300 data are the first rows of the n = 1000 data (common random numbers).
+The analysis must not treat such cells as independent.
 
 ARF sampler grid (`ConditionalARFSampler`):
 
@@ -71,6 +72,7 @@ References:
 - oracle conditional sampler: a `ConditionalSampler` subclass defined in the benchmark that draws from the true conditional. This is the best any sampler can do, so the gap to it is the sampler's error. It also exercises xplainfi's sampler extension point.
 - `ConditionalGaussianSampler`: correct for D1 and D2.
 - `KnockoffSampler` (Gaussian knockoffs): the original CPI.
+  A knockoff is not a draw from `P(X_j | X_-j)`: for `lm` its CFI targets `2 b_j beta_j s_j` with the SDP solution `s_j`, not `2 b_j beta_j E[Var(X_j | X_-j)]`, so its coverage of `CFI_j(f)` measures the difference in estimand, not an error. Its type I error is comparable.
 - `ConditionalCtreeSampler`, `ConditionalKNNSampler`: the other conditional samplers in xplainfi.
 - PFI: the marginal anchor.
 
@@ -113,7 +115,7 @@ Results are stored as committed summary CSVs per run, as in the calibration lane
 ## Validation before the pilot
 
 - Closed form and Monte Carlo truth agree for `lm` on Gaussian, Beta, and log-normal marginals (r = 0.8, n = 1000, all |z| < 2.5 over 60 comparisons).
-- Known-answer check (oracle sampler, `lm`, D1 with r = 0.5, n = 1000, 400 replications): type I error 0.048 (MCSE 0.011) at R = 1 and 0.060 (0.012) at R = 20, pooled coverage 0.946 (0.004), bias about 0. Power rises with R, as in cARFi. The CPI SE of the null feature is about 20% below the empirical SD, without visible effect on its coverage (0.93-0.94); it is a property of CPI, not of the sampler, and the pilot tracks it.
+- Known-answer check (oracle sampler, `lm`, D1 with r = 0.5, n = 1000, 400 replications): type I error 0.048 (MCSE 0.011) at R = 1 and 0.060 (0.012) at R = 20, pooled coverage 0.946 (0.004), bias about 0. Power rises with R, as in cARFi.
 - `ConditionalARFSampler` defaults (`finite_bounds = "local"`, `epsilon = 1e-3`, unbounded fallback): `cfi/arf-defaults-check.R`, summary in `results/arf-defaults/`.
 
 ## Changes after the pilot
@@ -122,20 +124,19 @@ Pilot: D1 and D4 Beta, r = 0.8, n = 1000, p = 10, both learners, 100 replication
 Summary in `results/cfi/summary/1.2.0.9000-0ca4634-pilot/`.
 
 The references behave as intended: the oracle has coverage 0.95, SE ratio about 1 and lambda about 0, the Gaussian, ctree and kNN samplers are close to it, and PFI has lambda about 1.
-For ARF, lambda grows with `min_node_size` (fitted on training rows: about 0.15 at 2 to 10, 0.23 at 20, 0.5 at 100), and its under-coverage is mostly bias (bias-eliminated coverage 0.85 to 0.94).
+For ARF, lambda grows with `min_node_size` (fitted on training rows: about 0.15 at 2 to 10, 0.23 at 20, 0.5 at 100), and its under-coverage is mostly bias (bias-eliminated coverage 0.88 to 0.93 for the settings kept below).
+These lambda values are for `finite_bounds = "local"`.
 
-1. ARF grid: `min_node_size` 50 and 100 are dropped (`cfi_methods("full")`), since they were dominated in every pilot cell. The other factors stay, so the full grid has 32 ARF settings.
+1. ARF grid: `min_node_size` 50 and 100 are dropped (`cfi_methods("full")`) for their lambda (0.30 to 0.52) and coverage (0.30 to 0.47), far from every smaller leaf size. The other factors stay, so the full grid has 32 ARF settings.
 2. Self-match measure: with all task rows in the ARF, small leaves contain the test row and return values close to its own.
    The partial correlation of draw and observed value given the other features was 0.41 at `min_node_size = 2` and 0.14 at 5 when fitted on all rows, about 0 when fitted on training rows and for the oracle.
    This pulls CFI towards 0 and partly cancels the pull towards marginal importance, so lambda alone makes small leaves fitted on all rows look better than they are.
    The full run records this partial correlation per sampler and job (`cfi_self_match()`), and the analysis reports it in excess of the oracle of the same job, which is not 0 when `E[X_j | X_-j]` is nonlinear (D4).
    The screen treats positive excess as a loss with a practical threshold of 0.05.
+3. Per-feature self-match, timed: `cfi_self_match()` returns one value per feature, since knockoffs mix near-copies (SDP `s_j` near 0) with negatively correlated draws, and the diagnostics run after the CFI computations with their own time column (`diag_time`).
+4. `lm` is not run on D2: the step effect is even in `x_j`, so a linear model's CFI is exactly 0 for every feature and these cells would carry no power or position information.
+5. Analysis (R2 review): one run at a time (`cfi_results()`, runs of different stages share problem seeds), cell by cell for memory, the null truth set to exactly 0, the SE ratio as `sqrt(mean(se^2)) / sd(err)` (the earlier `mean(se) / sd(err)` reads 0.8 for a calibrated SE whose size varies, which is what the known-answer check showed), and the screen on losses averaged over cells, since dominance in every one of more than 100 cells never occurs.
+6. Environment: xplainfi `main` with the merged fallback and fixes, and setup aborts unless `rv plan` reports nothing to do, so the library matches the committed `rv.lock` (arf speed differs by up to 20x between commits).
 
-The full run uses all DGMs above except D3, which is not implemented yet: 10 cells (D1 with p in {10, 30}, D2, D4 Beta and log-normal, each at r in {0.5, 0.8}) x n in {300, 1000, 3000} x both learners, `n_sim = 1000` (`XPLAINFI_BENCH_CFI_STAGE=full`).
-
-## References
-
-- Blesch, K., Koenen, N., Kapar, J., Golchian, P., Burk, L., Loecher, M., & Wright, M. N. (2025). Conditional feature importance with generative modeling using adversarial random forests. AAAI 39(15), 15596-15604.
-- Blesch, K., Watson, D. S., & Wright, M. N. (2024). Conditional feature importance for mixed data. AStA Advances in Statistical Analysis, 108, 259-278.
-- Morris, T. P., White, I. R., & Crowther, M. J. (2019). Using simulation studies to evaluate statistical methods. Statistics in Medicine, 38, 2074-2102.
-- Watson, D. S., & Wright, M. N. (2021). Testing conditional independence in supervised learning algorithms. Machine Learning, 110(8), 2107-2129.
+The full run uses all DGMs above except D3, which is not implemented yet: 10 cells (D1 with p in {10, 30}, D2, D4 Beta and log-normal, each at r in {0.5, 0.8}) x n in {300, 1000, 3000} x both learners, without `lm` on D2, so 54 cells and `n_sim = 1000` (`XPLAINFI_BENCH_CFI_STAGE=full`).
+The problem seed offset of 100000 keeps problem and job seeds apart up to 100000 jobs.

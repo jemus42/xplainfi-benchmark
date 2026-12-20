@@ -311,12 +311,13 @@ cfi_arf_miss_share <- function(sampler, task, test_ids) {
 	))
 }
 
-# Partial correlation of a draw with the observed value given the other features, averaged
-# over features. A sampler that copies the row's own value (its own leaf or neighbour) scores
-# above the oracle, which is 0 for Gaussian X and positive when E[X_j | X_-j] is nonlinear.
+# Partial correlation of a draw with the observed value given the other features, per feature.
+# A sampler that copies the row's own value (its own leaf or neighbour) scores above the oracle,
+# which is 0 for Gaussian X and positive when E[X_j | X_-j] is nonlinear. Per feature because
+# knockoffs mix near-copies with negatively correlated draws.
 cfi_self_match <- function(m, sampler, task, test_ids) {
 	x <- as.matrix(task$data(rows = test_ids, cols = task$feature_names))
-	mean(vapply(
+	vapply(
 		colnames(x),
 		function(j) {
 			others <- setdiff(colnames(x), j)
@@ -329,7 +330,23 @@ cfi_self_match <- function(m, sampler, task, test_ids) {
 			stats::cor(stats::lm.fit(z, x[, j])$residuals, stats::lm.fit(z, draw)$residuals)
 		},
 		numeric(1)
-	))
+	)
+}
+
+# Sampler diagnostics, timed on their own: self-match per feature and, for ARF with finite
+# bounds, the share of evidence rows outside every bounded leaf.
+cfi_diagnose <- function(m, sampler, task, test_ids) {
+	self_match <- NULL
+	miss <- NA_real_
+	t <- system.time({
+		if (m$method != "pfi") {
+			self_match <- cfi_self_match(m, sampler, task, test_ids)
+		}
+		if (m$method == "arf" && m$finite_bounds != "no") {
+			miss <- cfi_arf_miss_share(sampler, task, test_ids)
+		}
+	})[["elapsed"]]
+	list(self_match = self_match, miss_share = miss, time = t)
 }
 
 # PFI runs only as the marginal anchor, so xplainfi's note that CPI is invalid for it is
@@ -381,9 +398,13 @@ algo_CFIStudy <- function(
 
 	t_truth <- system.time({
 		truth <- cfi_truth_mc(learner, spec, n_eval = n_eval)
-		if (instance$learner_type == "linear" && spec$outcome == "linear") {
+		if (instance$learner_type == "linear") {
 			b <- stats::coef(learner$model)
-			truth <- merge(truth, cfi_truth_lm(b, spec, cfi_moments(spec)), by = "feature")
+			# Stored so the closed form can be recomputed later with more precise moments.
+			truth[, coef := unname(b[feature])]
+			if (spec$outcome == "linear") {
+				truth <- merge(truth, cfi_truth_lm(b, spec, cfi_moments(spec)), by = "feature")
+			}
 		}
 	})[["elapsed"]]
 
@@ -394,23 +415,25 @@ algo_CFIStudy <- function(
 		# every other sampler is fitted once and shared across n_repeats.
 		shared <- NULL
 		t_shared <- 0
-		self_match <- NA_real_
 		if (m$method != "knockoff") {
 			t_shared <- system.time({
 				shared <- cfi_make_sampler(m, task, train_ids, spec, NA_integer_)
 			})[["elapsed"]]
-			if (m$method != "pfi") {
-				self_match <- cfi_self_match(m, shared, task, test_ids)
-			}
 		}
-		rbindlist(lapply(repeats, function(r) {
+		attach_diagnostics <- function(res, d) {
+			res[, `:=`(
+				self_match = if (is.null(d$self_match)) NA_real_ else unname(d$self_match[feature]),
+				miss_share = d$miss_share,
+				diag_time = d$time
+			)]
+		}
+		res <- rbindlist(lapply(repeats, function(r) {
 			t_fit <- t_shared
 			sampler <- shared
 			if (m$method == "knockoff") {
 				t_fit <- system.time({
 					sampler <- cfi_make_sampler(m, task, train_ids, spec, r)
 				})[["elapsed"]]
-				self_match <- cfi_self_match(m, sampler, task, test_ids)
 			}
 			args <- list(
 				task = task,
@@ -425,21 +448,18 @@ algo_CFIStudy <- function(
 				do.call(CFI$new, c(args, list(sampler = sampler)))
 			}
 			t_compute <- system.time(obj$compute())[["elapsed"]]
-			miss <- if (m$method == "arf" && m$finite_bounds != "no") {
-				cfi_arf_miss_share(sampler, task, test_ids)
-			} else {
-				NA_real_
+			out <- cbind(m, n_repeats = r, cfi_cpi_table(obj), fit_time = t_fit, compute_time = t_compute)
+			if (m$method == "knockoff") {
+				attach_diagnostics(out, cfi_diagnose(m, sampler, task, test_ids))
 			}
-			cbind(
-				m,
-				n_repeats = r,
-				cfi_cpi_table(obj),
-				fit_time = t_fit,
-				compute_time = t_compute,
-				miss_share = miss,
-				self_match = self_match
-			)
+			out
 		}))
+		# After the CFI computations, so lazily fitted parts (ctree's tree cache) are paid for
+		# inside compute_time, as in the pilot.
+		if (m$method != "knockoff") {
+			attach_diagnostics(res, cfi_diagnose(m, shared, task, test_ids))
+		}
+		res
 	}))
 
 	data.table::data.table(

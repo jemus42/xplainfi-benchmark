@@ -118,7 +118,7 @@ dependencies = []
 [[packages]]
 name = "arf"
 version = "0.2.5.9000"
-source = { git = "https://github.com/bips-hb/arf", sha = "a431c31c82e3548ded1562adc30b5def40285794", branch = "main" }
+source = { git = "https://github.com/bips-hb/arf", sha = "302cb2293d59fc9b0980f6fe6f41f666acf8bdd7", branch = "main" }
 force_source = true
 dependencies = [
     "data.table",
@@ -1587,7 +1587,7 @@ dependencies = [
 [[packages]]
 name = "xplainfi"
 version = "1.2.0.9000"
-source = { git = "https://github.com/mlr-org/xplainfi", sha = "0ca463485214c2bb0b9c10a5d63069581b32a8a8", branch = "cksage" }
+source = { git = "https://github.com/mlr-org/xplainfi", sha = "11a6beae54f10085be25973bc8a925fc651bf143", branch = "main" }
 force_source = true
 dependencies = [
     "checkmate",
