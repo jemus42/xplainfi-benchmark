@@ -35,7 +35,7 @@ prob_designs <- list(
 	cfi = conf$cells[,
 		CJ(
 			n_samples = conf$n_samples,
-			n_features = conf$n_features,
+			n_features = n_features,
 			learner_type = conf$learner_types,
 			correlation = correlation,
 			marginal = marginal,
@@ -63,5 +63,5 @@ cli::cli_alert_info(
 
 tab <- unwrap(getJobTable())
 cli::cli_alert_info("Stage {.val {conf$stage}}: {.strong {nrow(tab)}} jobs")
-print(tab[, .N, by = .(marginal, outcome, correlation, learner_type)])
+print(tab[, .N, by = .(marginal, outcome, correlation, n_features, n_samples, learner_type)])
 cli::cli_alert_success("Experiment registry created at: {.path {fs::path_rel(conf$reg_path)}}")

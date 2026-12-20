@@ -47,7 +47,8 @@ cfi_long <- function(res) {
 		est <- merge(res$cfi_estimates[[i]], tr[, .(feature, truth, truth_pfi)], by = "feature")
 		cbind(res[i, ..keys], est)
 	}))
-	for (col in setdiff(cfi_method_cols, names(long))) {
+	# Runs before the self-match measure lack its column.
+	for (col in setdiff(c(cfi_method_cols, "self_match"), names(long))) {
 		long[, (col) := NA]
 	}
 	long <- merge(
@@ -120,12 +121,15 @@ cfi_pooled_summary <- function(long) {
 				lam_a = sum(importance[lam_ok] - truth[lam_ok]),
 				lam_d = sum(truth_pfi[lam_ok] - truth[lam_ok]),
 				miss_share = miss_share[1],
+				self_match = self_match[1],
 				fit_time = fit_time[1],
 				compute_time = compute_time[1]
 			)
 		},
 		by = c(by, "job.id")
 	]
+	# Paired with the oracle of the same job, which carries the self-match of the true conditional.
+	rep[, self_excess := self_match - self_match[method == "oracle"][1], by = job.id]
 	rep[,
 		{
 			n <- .N
@@ -148,6 +152,8 @@ cfi_pooled_summary <- function(long) {
 				lambda = lam[1],
 				lambda_mcse = lam[2],
 				miss_share = mean(miss_share),
+				self_excess = mean(self_excess),
+				self_excess_mcse = stats::sd(self_excess) / sqrt(n),
 				fit_time = stats::median(fit_time),
 				compute_time = stats::median(compute_time)
 			)
@@ -158,10 +164,12 @@ cfi_pooled_summary <- function(long) {
 
 # Pilot screening (DESIGN.md step 4). Setting B dominates A if, in every cell and for every R,
 # B is no worse than A by more than the practical threshold on any measure, and better by more
-# than it on at least one. Type I error counts only above alpha, as excess over 0.05.
+# than it on at least one. Type I error counts only above alpha, as excess over 0.05. Self-match
+# is a loss of its own, so a sampler that copies the observed value cannot buy a small lambda
+# with it.
 cfi_screen <- function(
 	pooled,
-	tol = c(type1 = 0.02, power = 0.05, coverage = 0.02, lambda = 0.1, rmse = 0.1)
+	tol = c(type1 = 0.02, power = 0.05, coverage = 0.02, lambda = 0.1, rmse = 0.1, self = 0.05)
 ) {
 	arf <- pooled[method == "arf"]
 	arf[, setting := sprintf("mns%s_%s_t%s_%s", min_node_size, finite_bounds, num_trees, arf_fit)]
@@ -173,7 +181,8 @@ cfi_screen <- function(
 			l_power = -power,
 			l_coverage = abs(coverage - 0.95),
 			l_lambda = abs(lambda),
-			l_rmse = rmse / min(rmse)
+			l_rmse = rmse / min(rmse),
+			l_self = pmax(self_excess, 0)
 		),
 		by = stratum
 	]
@@ -204,6 +213,7 @@ cfi_screen <- function(
 			coverage = mean(coverage),
 			lambda = mean(abs(lambda), na.rm = TRUE),
 			rmse_rel = mean(l_rmse),
+			self_excess = mean(self_excess),
 			miss_share = if (all(is.na(miss_share))) NA_real_ else mean(miss_share, na.rm = TRUE)
 		),
 		by = .(setting, min_node_size, finite_bounds, num_trees, arf_fit)

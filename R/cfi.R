@@ -225,8 +225,9 @@ prob_cfi <- function(
 }
 
 # Methods run on every instance. `set = "smoke"` is the cheapest corner of the grid,
-# `"oracle"` the known-answer check of the pipeline itself.
-cfi_methods <- function(set = c("pilot", "smoke", "oracle")) {
+# `"oracle"` the known-answer check of the pipeline itself, `"full"` the grid after the pilot
+# (min_node_size 50 and 100 were dominated in every pilot cell).
+cfi_methods <- function(set = c("pilot", "full", "smoke", "oracle")) {
 	set <- match.arg(set)
 	if (set == "oracle") {
 		return(data.table(method = "oracle", sampler_id = 1L))
@@ -235,6 +236,12 @@ cfi_methods <- function(set = c("pilot", "smoke", "oracle")) {
 		set,
 		pilot = CJ(
 			min_node_size = c(2L, 5L, 10L, 20L, 50L, 100L),
+			finite_bounds = c("no", "local"),
+			num_trees = c(10L, 50L),
+			arf_fit = c("all", "train")
+		),
+		full = CJ(
+			min_node_size = c(2L, 5L, 10L, 20L),
 			finite_bounds = c("no", "local"),
 			num_trees = c(10L, 50L),
 			arf_fit = c("all", "train")
@@ -304,6 +311,27 @@ cfi_arf_miss_share <- function(sampler, task, test_ids) {
 	))
 }
 
+# Partial correlation of a draw with the observed value given the other features, averaged
+# over features. A sampler that copies the row's own value (its own leaf or neighbour) scores
+# above the oracle, which is 0 for Gaussian X and positive when E[X_j | X_-j] is nonlinear.
+cfi_self_match <- function(m, sampler, task, test_ids) {
+	x <- as.matrix(task$data(rows = test_ids, cols = task$feature_names))
+	mean(vapply(
+		colnames(x),
+		function(j) {
+			others <- setdiff(colnames(x), j)
+			draw <- if (m$method == "knockoff") {
+				sampler$sample(j, row_ids = test_ids)[[j]]
+			} else {
+				sampler$sample(j, row_ids = test_ids, conditioning_set = others)[[j]]
+			}
+			z <- cbind(1, x[, others])
+			stats::cor(stats::lm.fit(z, x[, j])$residuals, stats::lm.fit(z, draw)$residuals)
+		},
+		numeric(1)
+	))
+}
+
 # PFI runs only as the marginal anchor, so xplainfi's note that CPI is invalid for it is
 # expected and muted.
 cfi_cpi_table <- function(method_obj) {
@@ -366,10 +394,14 @@ algo_CFIStudy <- function(
 		# every other sampler is fitted once and shared across n_repeats.
 		shared <- NULL
 		t_shared <- 0
+		self_match <- NA_real_
 		if (m$method != "knockoff") {
 			t_shared <- system.time({
 				shared <- cfi_make_sampler(m, task, train_ids, spec, NA_integer_)
 			})[["elapsed"]]
+			if (m$method != "pfi") {
+				self_match <- cfi_self_match(m, shared, task, test_ids)
+			}
 		}
 		rbindlist(lapply(repeats, function(r) {
 			t_fit <- t_shared
@@ -378,6 +410,7 @@ algo_CFIStudy <- function(
 				t_fit <- system.time({
 					sampler <- cfi_make_sampler(m, task, train_ids, spec, r)
 				})[["elapsed"]]
+				self_match <- cfi_self_match(m, sampler, task, test_ids)
 			}
 			args <- list(
 				task = task,
@@ -403,7 +436,8 @@ algo_CFIStudy <- function(
 				cfi_cpi_table(obj),
 				fit_time = t_fit,
 				compute_time = t_compute,
-				miss_share = miss
+				miss_share = miss,
+				self_match = self_match
 			)
 		}))
 	}))

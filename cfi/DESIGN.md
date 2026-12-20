@@ -118,7 +118,20 @@ Results are stored as committed summary CSVs per run, as in the calibration lane
 
 ## Changes after the pilot
 
-None yet.
+Pilot: D1 and D4 Beta, r = 0.8, n = 1000, p = 10, both learners, 100 replications, xplainfi 0ca4634.
+Summary in `results/cfi/summary/1.2.0.9000-0ca4634-pilot/`.
+
+The references behave as intended: the oracle has coverage 0.95, SE ratio about 1 and lambda about 0, the Gaussian, ctree and kNN samplers are close to it, and PFI has lambda about 1.
+For ARF, lambda grows with `min_node_size` (fitted on training rows: about 0.15 at 2 to 10, 0.23 at 20, 0.5 at 100), and its under-coverage is mostly bias (bias-eliminated coverage 0.85 to 0.94).
+
+1. ARF grid: `min_node_size` 50 and 100 are dropped (`cfi_methods("full")`), since they were dominated in every pilot cell. The other factors stay, so the full grid has 32 ARF settings.
+2. Self-match measure: with all task rows in the ARF, small leaves contain the test row and return values close to its own.
+   The partial correlation of draw and observed value given the other features was 0.41 at `min_node_size = 2` and 0.14 at 5 when fitted on all rows, about 0 when fitted on training rows and for the oracle.
+   This pulls CFI towards 0 and partly cancels the pull towards marginal importance, so lambda alone makes small leaves fitted on all rows look better than they are.
+   The full run records this partial correlation per sampler and job (`cfi_self_match()`), and the analysis reports it in excess of the oracle of the same job, which is not 0 when `E[X_j | X_-j]` is nonlinear (D4).
+   The screen treats positive excess as a loss with a practical threshold of 0.05.
+
+The full run uses all DGMs above except D3, which is not implemented yet: 10 cells (D1 with p in {10, 30}, D2, D4 Beta and log-normal, each at r in {0.5, 0.8}) x n in {300, 1000, 3000} x both learners, `n_sim = 1000` (`XPLAINFI_BENCH_CFI_STAGE=full`).
 
 ## References
 
