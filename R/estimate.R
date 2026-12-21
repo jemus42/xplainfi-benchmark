@@ -34,7 +34,12 @@ write_estimates <- function(
 
 	cli::cli_h1("Status")
 	# Informational only; a scheduler hiccup must not lose the estimate
-	try(batchtools::getStatus(tab, reg = reg), silent = TRUE)
+	status <- try(batchtools::getStatus(tab, reg = reg), silent = TRUE)
+	if (inherits(status, "try-error")) {
+		cli::cli_alert_warning("Status unavailable: {conditionMessage(attr(status, 'condition'))}")
+	} else {
+		print(status)
+	}
 
 	est <- do.call(batchtools::estimateRuntimes, c(list(tab), rf, list(reg = reg)))
 	cli::cli_h1("ETA assuming {n_print} parallel jobs")
