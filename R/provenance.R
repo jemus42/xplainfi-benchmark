@@ -173,6 +173,8 @@ read_provenance <- function(reg_path) {
 	"cfi_estimates",
 	"cfi_truth",
 	"truth_time",
+	"sinf_estimates",
+	"sinf_truth",
 	"converged",
 	"n_features",
 	"n_samples",
