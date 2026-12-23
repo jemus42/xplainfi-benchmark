@@ -5,21 +5,23 @@
 # estimator on a large independent evaluation sample, and the methods run on repeated
 # independent test sets, so the model is fixed while the test set varies.
 
-# DGP: Gaussian AR(1) features, a linear part, an interaction whose x4 has no main effect,
-# and a null feature x5 that is correlated with x4. p = 5 keeps the exact estimator cheap
-# enough for the truth.
+# DGP: Gaussian AR(1) features x1 to x5, a linear part, an interaction whose x4 has no main
+# effect, a null feature x5 that is correlated with x4, and a pure noise feature x6 that is
+# independent of everything. p = 6 keeps the exact estimator cheap enough for the truth.
 sinf_spec <- function(correlation = 0.8, outcome = c("regr", "binary", "multiclass")) {
 	outcome <- match.arg(outcome)
-	features <- paste0("x", 1:5)
+	features <- paste0("x", 1:6)
+	sigma <- diag(6)
+	sigma[1:5, 1:5] <- stats::toeplitz(correlation^(0:4))
 	list(
-		p = 5L,
+		p = 6L,
 		features = features,
 		correlation = correlation,
-		sigma = stats::toeplitz(correlation^(0:4)),
+		sigma = sigma,
 		# The oracle sampler of the CFI lane reads `marginal`.
 		marginal = cfi_marginal("gaussian"),
 		outcome = outcome,
-		null_features = "x5",
+		null_features = c("x5", "x6"),
 		mean_fun = function(x) x[, 1] + 0.5 * x[, 2] + 0.5 * x[, 3] + x[, 3] * x[, 4]
 	)
 }

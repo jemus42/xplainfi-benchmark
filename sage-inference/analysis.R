@@ -282,14 +282,14 @@ if (sys.nframe() == 0L) {
 		keyby = c("study", "outcome", "measure_id", sinf_method_cols, "n_test")
 	])
 
-	cli::cli_h1("Null feature x5, marginal study")
+	cli::cli_h1("Noise feature x6: type I error")
 	print(summary$intervals[
-		intended == TRUE & study == "marginal" & feature == "x5" & estimator_id == "exact",
+		intended == TRUE & feature == "x6" & estimator_id == "exact",
 		.(
 			reject = fmt(mean(reject), sqrt(mean(reject_mcse^2))),
 			truth_positive = round(mean(truth_positive), 2)
 		),
-		keyby = .(outcome, learner_type, background, n_test)
+		keyby = .(study, outcome, learner_type, background, sampler, fit, n_test)
 	])
 
 	if (nrow(summary$resampling) > 0L) {
